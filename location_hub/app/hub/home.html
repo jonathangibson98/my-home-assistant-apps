@@ -692,6 +692,12 @@ const GROUPS=[
   ["📍","Arrival places","Any zone, with optional group names","hub#arrivals/arr_places"],
   ["⚙️","Arrival settings","Zones to track, group window, reset time","hub#arrivals/arr_settings"],
   ["🛰️","Live arrivals","Current sensor states, test, activity","hub#arrivals/arr_live"]]],
+ ["Travel Times",[
+  ["🚗","Live","Drive times, ETAs and who is on the move","travel/#live"],
+  ["🧭","Setup","People, places, routes, groups and distance trackers","travel/#setup"],
+  ["🔎","Find a place","Search an address and add routes to it","travel/#find"],
+  ["⚙️","Travel settings","Units, refresh speed, Waze region and the dashboard card","travel/#settings"],
+  ["💾","Travel backup","Save or restore your travel setup","travel/#backup"]]],
  ["Backup",[
   ["💾","Backup & restore","Save or restore all your settings","hub#backup/backup"]]]];
 document.getElementById("groups").innerHTML=GROUPS.map(([g,tiles])=>

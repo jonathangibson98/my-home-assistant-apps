@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.10.0 - 2026-12-01
+
+- **Travel Times is now part of Location Hub.** Everything from the separate Travel Times add-on (1.10.0) moved in, and that add-on is retired:
+  - Live drive times and ETAs, people, places, routes, groups, distance trackers, direction of travel, address and AI place search, the Waze region and speed settings, backups with a schedule, and the dashboard card.
+  - It is the new **Travel Times** group on the home page (Live, Setup, Find a place, Travel settings, Travel backup), and `travel/` opens it directly. A new ⌂ button on its pages goes back to the home page.
+  - Sensors keep their entity IDs, MQTT topics and device, so dashboards and automations carry over. See *Moving over from the old Travel Times add-on* in the Documentation tab to bring your setup across.
+  - Travel Times uses the MQTT options already on the Configuration tab. Its data is kept in `/data/travel`.
+- **Non-admin Home Assistant users** can open the sidebar entry again and see the Travel Times Live page (as in the old add-on). Everything else, including every hub page, setting and API, stays admin only. The add-on checks this itself on every request.
+- The add-on now also maps `/media`, so Travel backups can be saved there.
+
 ## 3.9.0 - 2026-11-25
 
 - **The card goes into a card, not a whole dashboard view.** 3.8.0 made a dashboard or a People view for it. Now, on the Dashboard card tab, you pick a dashboard and then **where in it** the card goes, for example your Bubble Card pop-up, and the add-on puts just the people card there and keeps it up to date.
