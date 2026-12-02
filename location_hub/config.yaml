@@ -1,10 +1,10 @@
 name: "Location Hub"
-version: "3.9.0"
+version: "3.10.0"
 slug: location_hub
 # Prebuilt images from your GitHub package (built by .github/workflows/create.yml when you push a new version to main).
 # Home Assistant fills in {arch}, then downloads this instead of building on the Pi.
 image: "ghcr.io/jonathangibson98/{arch}-addon-location_hub"
-description: "Everyone's location sensor, switches, device trackers, a dashboard card, arrival sensors for any zone and AI arrival alerts. One add-on, one sidebar entry."
+description: "Everyone's location sensor, switches, device trackers, a dashboard card, arrival sensors for any zone, AI arrival alerts and near real-time Waze travel times. One add-on, one sidebar entry."
 arch:
   - aarch64
   - amd64
@@ -15,6 +15,8 @@ homeassistant: "2025.1.0"
 ingress: true
 panel_icon: "mdi:map-marker-radius"
 panel_title: "Location Hub"
+# Open to every Home Assistant user: the add-on lets only admins past the Travel Times Live page.
+panel_admin: false
 
 # Locations, states and services come from Home Assistant itself through the Supervisor proxy.
 homeassistant_api: true
@@ -26,6 +28,9 @@ services:
 # Backups are saved under /share, which is kept when the add-on is uninstalled.
 map:
   - type: share
+    read_only: false
+  # Travel Times can keep its backups on /media too.
+  - type: media
     read_only: false
   # Lets the dashboard card picker list and save pictures in Home Assistant's www folder (/local/).
   - type: homeassistant_config

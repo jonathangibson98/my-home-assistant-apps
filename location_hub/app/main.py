@@ -10,6 +10,7 @@ import aiohttp
 from aiohttp import web
 
 import hub
+from hub import travel
 
 VERSION = os.environ.get("MT_VERSION") or "3.4.0"
 ADMIN_ALLOW = {"172.30.32.2", "127.0.0.1", "::1"} | set(filter(None, os.environ.get("MT_ADMIN_ALLOW", "").split(",")))
@@ -28,6 +29,15 @@ async def admin_guard(request: web.Request, handler):
     """Only reachable through HA ingress (the Supervisor proxy). /health is open for the watchdog."""
     if request.path != "/health" and request.remote not in ADMIN_ALLOW and not os.environ.get("MT_DEV"):
         return web.Response(status=403, text="Forbidden: use Home Assistant ingress")
+    if request.path != "/health" and not os.environ.get("MT_DEV"):
+        # The sidebar entry is open to every Home Assistant user so non-admins can see the Travel Times
+        # Live page. Everything else, including every setting and every other page, is admin only.
+        admin = await asyncio.get_running_loop().run_in_executor(None, travel.is_admin, request.headers)
+        if not admin:
+            if request.path == "/" and request.method == "GET":
+                raise web.HTTPTemporaryRedirect("travel/")
+            if not travel.viewer_path(request.method, request.path):
+                return web.json_response({"error": "Admin access required"}, status=403)
     resp = await handler(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")

@@ -1,7 +1,7 @@
-"""Location Hub: who is home, switches, device trackers, dashboard card and AI arrival alerts.
+"""Location Hub: who is home, switches, device trackers, dashboard card, AI arrival alerts and Waze travel times.
 
 This package is the second half of the add-on. It runs inside the same process and the same
-ingress web server as the home page (see main.py), under /hub and /api/hub/*.
+ingress web server as the home page (see main.py), under /hub and /api/hub/*. Travel Times (a Flask app, see travel.py) is mounted under /travel.
 """
 from __future__ import annotations
 
@@ -75,6 +75,11 @@ async def home(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(HOME, headers={"Cache-Control": "no-store"})
 
 
+async def travel_slash(request: web.Request) -> web.StreamResponse:
+    """/travel -> travel/ so the page's relative links (api/config ...) land under /travel/."""
+    raise web.HTTPTemporaryRedirect("travel/")
+
+
 def setup(app: web.Application, session):
     """Register the hub's pages and API on the admin app. Returns the background jobs to run.
 
@@ -82,7 +87,7 @@ def setup(app: web.Application, session):
     aiohttp.ClientSession for Home Assistant, MQTT discovery lookups and reverse geocoding.
     """
     migrate_legacy_data()
-    from . import alerts, arrivals, backup, tracker  # imported late: they read their data files at import time
+    from . import alerts, arrivals, backup, tracker, travel  # imported late: they read their data files at import time
 
     app["session"] = session
     alerts_app = alerts.App(tracker.entity_id)
@@ -98,6 +103,9 @@ def setup(app: web.Application, session):
     app.router.add_get("/hub/", page)
     app.router.add_routes(alerts_app.routes())
     app.router.add_routes(arrivals_app.routes())
+    travel.start()  # its MQTT client and Waze worker run on their own threads
+    app.router.add_route("*", "/travel", travel_slash)
+    app.router.add_route("*", "/travel/{tail:.*}", travel.wsgi_handler)
 
     return [
         asyncio.create_task(_forever("tracker", lambda: tracker.run_background(session)), name="hub-tracker"),
