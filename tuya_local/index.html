@@ -965,9 +965,14 @@ function ciView() {
   const copyBtn = (text) => h('button', {className: 'sm', textContent: 'Copy', onclick: async (ev) => {
     try { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copied'; } catch (e) { ev.target.textContent = 'Press and hold the code to copy'; }
     setTimeout(() => ev.target.textContent = 'Copy', 1500); }});
+  let last = '';
   async function refresh() {
     const j = await api('ci');
     if (tab !== 'ci') return;
+    // don't redraw under your thumbs while you are typing a name
+    const sig = JSON.stringify(j);
+    if (sig === last || (live.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) return;
+    last = sig;
     const kids = [];
     if (!j.available) kids.push(h('p', {className: 'meta bad', textContent: 'The capture tool is not in this add-on build. Update the add-on and try again.'}));
     else if (!j.running) kids.push(h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Start capture', onclick: async () => {
@@ -975,16 +980,24 @@ function ciView() {
     else {
       kids.push(h('div', {className: 'card'}, h('div', {className: 'hd'}, h('b', {textContent: 'Capture is running'}), h('span', {className: 'chip online', textContent: j.minutes_left + ' min left'})),
         h('p', {className: 'note', textContent: 'On your phone, set the Wi-Fi proxy to Manual, Server ' + j.ip + ', Port ' + j.port + '.'}),
-        h('div', {className: 'row'}, h('button', {textContent: 'Stop and clear', onclick: async () => { await api('ci/stop', {}); refresh(); }}))));
+        h('div', {className: 'row'}, h('button', {textContent: 'Stop capture', onclick: async () => { await api('ci/stop', {}); refresh(); }}))));
     }
-    if (j.keys.length) {
-      kids.push(h('h2', {textContent: 'Codes found (' + j.keys.length + ')'}));
-      for (const k of j.keys) {
-        const row = (label, val) => h('div', {className: 'row'}, h('span', {className: 'meta', textContent: label}), h('code', {textContent: val || '(not in this response)', style: 'word-break:break-all;user-select:all'}), val ? copyBtn(val) : null);
-        kids.push(h('div', {className: 'card'}, h('b', {textContent: k.deviceName || 'Plug'}),
-          row('Device name', k.deviceName), row('Access key', k.accessKey), row('Access token', k.accessToken), row('Product key', k.productKey)));
+    if (j.plugs.length) {
+      kids.push(h('h2', {textContent: 'Saved plugs (' + j.plugs.length + ')'}));
+      for (const k of j.plugs) {
+        const row = (label, val) => h('div', {className: 'row'}, h('span', {className: 'meta', textContent: label}), h('code', {textContent: val || '(not captured)', style: 'word-break:break-all;user-select:all'}), val ? copyBtn(val) : null);
+        const name = h('input', {value: k.name, placeholder: 'Name this plug (e.g. Desk fan)', maxLength: 60});
+        const save = h('button', {className: 'sm', textContent: 'Save name', onclick: async () => {
+          const r = await api('ci/name', {id: k.id, name: name.value}); if (r.error) return alert(r.error);
+          name.blur(); save.textContent = 'Saved'; last = ''; setTimeout(refresh, 800); }});
+        kids.push(h('div', {className: 'card'}, h('b', {textContent: k.name || k.deviceName || 'Plug'}),
+          h('div', {className: 'row'}, name, save),
+          row('Device name', k.deviceName), row('Access key', k.accessKey), row('Access token', k.accessToken), row('Product key', k.productKey),
+          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Delete', onclick: async () => {
+            if (!confirm('Delete the saved codes for ' + (k.name || k.deviceName) + '?')) return;
+            await api('ci/delete', {id: k.id}); last = ''; refresh(); }}))));
       }
-      kids.push(h('p', {className: 'note', textContent: 'Paste each plug\'s four codes into Settings → Devices & Services → Add Integration → Cloud Intelligence Plugs. Press Stop and clear when you are done: that also forgets these codes here.'}));
+      kids.push(h('p', {className: 'note', textContent: 'Paste each plug\'s four codes into Settings → Devices & Services → Add Integration → Cloud Intelligence Plugs. They stay saved here until you delete them.'}));
     } else if (j.running) kids.push(h('p', {className: 'meta', textContent: 'Waiting. Open Cloud Intelligence on your phone and tap into each plug. Its codes show up here.'}));
     live.replaceChildren(...kids);
   }
@@ -994,8 +1007,8 @@ function ciView() {
         step(2, 'iPhone: Settings → Wi-Fi → your network → Configure Proxy → Manual. Enter the server and port shown after you start.'),
         step(3, 'In Safari open http://mitm.it and install the certificate. Then Settings → General → VPN & Device Management → install it, and Settings → General → About → Certificate Trust Settings → turn it on.'),
         step(4, 'Open the Cloud Intelligence app and tap into each plug. Its codes appear here.'),
-        step(5, 'Press Stop and clear, turn the Wi-Fi proxy back to Off, and delete the certificate profile from your phone.')),
-      h('p', {className: 'meta', textContent: 'Treat the codes like passwords. The capture stops by itself after 30 minutes and nothing is saved permanently.'}),
+        step(5, 'Press Stop capture, turn the Wi-Fi proxy back to Off, and delete the certificate profile from your phone.')),
+      h('p', {className: 'meta', textContent: 'Treat the codes like passwords. The capture stops by itself after 30 minutes. Plugs it finds are saved in this add-on until you delete them.'}),
       h('p', {className: 'meta'}, 'Integration: ', h('a', {href: 'https://github.com/jonathangibson98/ha-cloud-intelligence-plugs', target: '_blank', rel: 'noopener', textContent: 'jonathangibson98/ha-cloud-intelligence-plugs'}))),
     live);
   refresh(); clearInterval(ciTimer); ciTimer = setInterval(refresh, 3000);
