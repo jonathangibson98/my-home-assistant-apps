@@ -44,6 +44,8 @@ except Exception:
     websocket = None
 from flask import Flask, Response, jsonify, request
 
+from . import household
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("MT_TRAVEL_DATA", "/data/travel")
 CFG_FILE = os.path.join(DATA, "travel_times.json")
@@ -177,6 +179,20 @@ def load_cfg():
     s.update(c.get("settings", {}))
     c["settings"] = s
     return c
+
+
+def dest_name(c, d, from_ids):
+    """What the destination is called for these travellers: Home for household, Our House for guests."""
+    if d.get("is_person") or d.get("target") != "zone.home" or not household.enabled():
+        return d["name"]
+    people = {p["id"]: p for p in c["people"]}
+    rows = [people[i] for i in from_ids if i in people]
+    return household.label_for(bool(rows) and all(household.is_member(p["entity"], p["name"]) for p in rows))
+
+
+def refresh_names():
+    """The household list changed: send the new names out again."""
+    republish_all()
 
 
 def endpoints_of(c):
@@ -527,7 +543,7 @@ def publish_group_discovery(g, ends):
             continue
         key = group_key(g, did)
         payload = {
-            "name": f"{g['name']} to {d['name']}",
+            "name": f"{g['name']} to {dest_name(cfg, d, g.get('members', []))}",
             "unique_id": f"{BASE}_group_{key}",
             "default_entity_id": f"sensor.{slug(g['name'])}_to_{slug(d['name'])}",
             "state_topic": f"{BASE}/group/{key}/state",
@@ -565,7 +581,7 @@ def group_state(c, g, did, snap):
     minutes = round({"max": max(mins), "min": min(mins), "sum": sum(mins)}[mode], 1)
     now = datetime.now().astimezone()
     attrs = {
-        "tt_kind": "group", "tt_from": g["name"], "tt_to": d["name"],
+        "tt_kind": "group", "tt_from": g["name"], "tt_to": dest_name(c, d, g.get("members", [])),
         "mode": mode, "members": members, "member_count": len(members),
         "total_minutes": round(sum(mins), 1), "longest_minutes": round(max(mins), 1),
         "shortest_minutes": round(min(mins), 1),
@@ -958,7 +974,7 @@ def dir_publish():
             if st and st.get("attrs") is not None and st["attrs"].get("direction") != w:
                 st["attrs"]["direction"] = w  # the card reads this attribute off the main sensor
                 publish_state(a, b, st)
-        out("r", f"{a}/{b}", f"{a}_{b}", w, {"tt_dir": "route", "from": people[a]["name"], "to": ends[b]["name"],
+        out("r", f"{a}/{b}", f"{a}_{b}", w, {"tt_dir": "route", "from": people[a]["name"], "to": dest_name(c, ends[b], [a]),
                                               "distance_unit": unit, **metrics_attrs(m)}, f"{a}|{b}")
     for g, did in groups:
         ws, per = [], []
@@ -978,7 +994,7 @@ def dir_publish():
         else:
             gw = "stopped"
         key = group_key(g, did)
-        out("g", key, key, gw, {"tt_dir": "group", "from": g["name"], "to": ends[did]["name"], "members": per}, "g|" + key)
+        out("g", key, key, gw, {"tt_dir": "group", "from": g["name"], "to": dest_name(c, ends[did], g.get("members", [])), "members": per}, "g|" + key)
     for t in trackers:
         m = dir_metrics("t|" + t["id"], s)
         mn = s["direction_min_m"]
@@ -1027,11 +1043,11 @@ def publish_dir_discovery(c):
             "device_class": "enum", "options": options, "icon": icon, "device": DEVICE}))
 
     for a, b in routes:
-        disc("r", f"{a}/{b}", f"{people[a]['name']} direction to {ends[b]['name']}",
+        disc("r", f"{a}/{b}", f"{people[a]['name']} direction to {dest_name(c, ends[b], [a])}",
              f"{slug(people[a]['name'])}_direction_to_{slug(ends[b]['name'])}", DIR_ROUTE, "mdi:compass-outline")
     for g, did in groups:
         key = group_key(g, did)
-        disc("g", key, f"{g['name']} direction to {ends[did]['name']}",
+        disc("g", key, f"{g['name']} direction to {dest_name(c, ends[did], g.get('members', []))}",
              f"{slug(g['name'])}_direction_to_{slug(ends[did]['name'])}", DIR_GROUP, "mdi:compass-outline")
     for t in trackers:
         disc("t", t["id"], f"{t['name']} direction", f"{slug(t['name'])}_direction", DIR_TRACK, "mdi:arrow-collapse-horizontal")
@@ -1051,7 +1067,7 @@ def disc_topic(pid, did):
 
 def publish_discovery(p, d):
     payload = {
-        "name": f"{p['name']} to {d['name']}",
+        "name": f"{p['name']} to {dest_name(cfg, d, [p['id']])}",
         "unique_id": f"{BASE}_{p['id']}_{d['id']}",
         "default_entity_id": f"sensor.{slug(p['name'])}_to_{slug(d['name'])}",
         "state_topic": f"{BASE}/{p['id']}/{d['id']}/state",
@@ -1070,7 +1086,11 @@ def publish_state(pid, did, st):
     if st.get("minutes") is None:
         return
     pub(f"{BASE}/{pid}/{did}/state", str(st["minutes"]))
-    pub(f"{BASE}/{pid}/{did}/attrs", json.dumps(st.get("attrs", {})))
+    attrs = dict(st.get("attrs", {}))
+    d = endpoints_of(cfg).get(did)
+    if attrs and d:
+        attrs["tt_to"] = dest_name(cfg, d, [pid])
+    pub(f"{BASE}/{pid}/{did}/attrs", json.dumps(attrs))
 
 
 def republish_all():
@@ -1151,7 +1171,7 @@ def record_result(p, d, st, minutes, dist_m, via, s, arrived):
     st["via"] = via
     st["arrived"] = arrived
     st["attrs"] = {
-        "tt_kind": "route", "tt_from": p["name"], "tt_to": d["name"],
+        "tt_kind": "route", "tt_from": p["name"], "tt_to": dest_name(cfg, d, [p["id"]]),
         "distance": dist,
         "distance_unit": unit,
         "route": via,
@@ -1847,6 +1867,13 @@ def status_public():
             out[f"t|{tid}"] = v
         for k, v in dir_live.items():
             out["d|" + k] = v
+        ends = endpoints_of(cfg)
+        wanted = [(f"{a}|{b}", b, [a]) for a, b in pairs_of(cfg)]
+        wanted += [(f"g|{group_key(g, d)}", d, g.get("members", []))
+                   for g in cfg.get("groups", []) for d in group_dests(g)]
+        for key, did, who in wanted:
+            if key in out and did in ends:
+                out[key] = dict(out[key], to_label=dest_name(cfg, ends[did], who))
         return out
 
 
@@ -3194,7 +3221,7 @@ function renderLive(st){
         sb=x.members.map(m=>`${esc(m.name)} ${m.arrived?'here':Math.round(m.minutes)+' min'}`).join(' · ')+` · ${x.total_distance} ${x.unit||''} combined`;
         const dt=g.direction?dirTxt(st,'g|'+gkey(g,did)):'';if(dt)sb+=' · '+dt;
       }
-      out+=`<div class="card live"><div><b>👥 ${esc(g.name||'(unnamed)')} → ${esc(nameOf(did))}</b><div class="sub">${sb}</div></div><div class="big">${big}</div></div>`;
+      out+=`<div class="card live"><div><b>👥 ${esc(g.name||'(unnamed)')} → ${esc(x.to_label||nameOf(did))}</b><div class="sub">${sb}</div></div><div class="big">${big}</div></div>`;
     }
   }
   for(const p of S.config.people){
@@ -3207,7 +3234,7 @@ function renderLive(st){
         sb=(x.arrived?'arrived':`${x.distance} ${x.unit}${x.via?' via '+esc(x.via):''}`)+' · '+ago(x.t);
         const dt=r.direction?dirTxt(st,r.from+'|'+r.to):'';if(dt)sb+=' · '+dt}
       if(x.error)sb=`<span class="err">${esc(x.error)}</span>`+(x.minutes!=null?' · last good '+ago(x.t):'');
-      out+=`<div class="card live"><div><b>→ ${esc(nameOf(r.to))}</b><div class="sub">${sb}</div></div><div class="big">${big}</div></div>`;
+      out+=`<div class="card live"><div><b>→ ${esc(x.to_label||nameOf(r.to))}</b><div class="sub">${sb}</div></div><div class="big">${big}</div></div>`;
     }
   }
   $('#live').innerHTML=out||'<div class="card"><div class="sub">'+(S.admin?'Nothing to show yet. Open <b>Setup</b> to add people, places, routes and trackers, then Save.':'Nothing to show yet.')+'</div></div>';

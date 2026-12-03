@@ -742,7 +742,7 @@ window.__hbAddon = "location_hub";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
-const SECS={loc:["Location",[["switches","Switches"],["devices","Devices"],["trackers","Sensor trackers"],["card","Dashboard card"]]],
+const SECS={loc:["Location",[["switches","Switches"],["devices","Devices"],["household","Household"],["trackers","Sensor trackers"],["card","Dashboard card"]]],
  alerts:["Alerts",[["places","Places"],["people","People & sensors"],["notify","Notifications"],["log","Activity"]]],
  arrivals:["Arrivals",[["arr_places","Places"],["arr_settings","Settings"],["arr_live","Live"]]],
  backup:["Backup",[["backup","Backup & restore"]]]};
@@ -768,8 +768,8 @@ async function api(path,body){
   return j;
 }
 async function loadLoc(){
-  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card"].map(u=>api(u)));
-  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3]};
+  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household"].map(u=>api(u)));
+  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4]};
 }
 async function loadArr(){arr=await api("api/hub/arrivals")}
 async function init(){
@@ -883,6 +883,18 @@ function devicesV(){
     ${fld("Home state override (optional)",inp(`loc.devices.${i}.home_state`,d.home_state,"text",'autocapitalize="none" placeholder="home"'),"Only if the entity reports something other than home, like on or present.")}
     <div class="btns"><button class="b del" data-act="deld" data-i="${i}">Remove</button></div></div></div>`).join("")+
   `<button class="b add" data-act="adddev">Add a device</button>`;
+}
+/* ---------- Location: household or guest ---------- */
+function householdV(){
+  const h=loc.household,low=x=>(x||"").trim().toLowerCase(),mine=new Set(h.members);
+  const used=new Set(loc.devices.map(d=>low(d.entity_id)));
+  const free=ent.trackable.filter(t=>t.id.startsWith("person.")&&!used.has(t.id));
+  return `<p class="hint" style="margin:0 0 10px">Household members see the house as <b>${esc(h.home_label)}</b>. Everyone else sees <b>${esc(h.guest_label)}</b>. Nothing changes until at least one person is marked Household. People hidden on the Dashboard card stay hidden.</p>
+  <div class="card"><div class="bd" style="border:0"><div class="row">${fld("Household sees",inp("loc.household.home_label",h.home_label))}${fld("Everyone else sees",inp("loc.household.guest_label",h.guest_label))}</div></div></div>`+
+  loc.devices.filter(d=>low(d.entity_id)).map(d=>{const id=low(d.entity_id),on=mine.has(id);
+    return `<div class="card"><div class="bd" style="border:0"><b>${esc(d.label||id)}</b><div class="hint">${esc(id)}</div>
+    <div class="btns"><button class="b" data-act="hh" data-eid="${esc(id)}" data-on="1">${on?"✓ ":""}Household</button><button class="b" data-act="hh" data-eid="${esc(id)}" data-on="">${on?"":"✓ "}Other / guest</button></div></div></div>`}).join("")+
+  (free.length?`<div class="card"><div class="bd" style="border:0">${fld("Add a person",`<select data-act="hhadd"><option value="">Pick a person…</option>${free.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>`,"Also adds them to Devices.")}</div></div>`:"");
 }
 /* ---------- Location: sensors -> device trackers ---------- */
 function trackersV(){
@@ -1114,7 +1126,7 @@ async function loadArrLive(){
     $("#arrlog").innerHTML=d.log.length?d.log.map(e=>`<div class="ev"><b>${esc(e.place)}</b> <span class="k-${e.kind==="arrival"?"sent":"skipped"}">${esc(e.kind)}</span> <small>${esc(e.t)}</small><br>${esc(e.msg)}</div>`).join(""):`<div class="ev">Nothing yet. Arrivals show up here.</div>`;
   }catch(e){const b=$("#arrbox");if(b)b.innerHTML=`<div class="card"><div class="ev">Could not load: ${esc(e.message)}</div></div>`}
 }
-const VIEWS={arr_places:arrPlacesV,arr_settings:arrSettingsV,arr_live:arrLiveV,backup:backupV,switches:switchesV,devices:devicesV,trackers:trackersV,card:cardV,places:placesV,people:peopleV,notify:notifyV,log:logV};
+const VIEWS={arr_places:arrPlacesV,arr_settings:arrSettingsV,arr_live:arrLiveV,backup:backupV,switches:switchesV,devices:devicesV,household:householdV,trackers:trackersV,card:cardV,places:placesV,people:peopleV,notify:notifyV,log:logV};
 
 
 function setPath(path,val){
@@ -1128,6 +1140,7 @@ async function save(quiet){
   try{
     if(had.has("alerts"))await api("api/hub/config",cfg);
     if(had.has("devices"))await api("api/hub/devices",{entities:loc.devices.filter(d=>(d.label||"").trim()&&(d.entity_id||"").trim()).map(d=>({label:d.label.trim(),entity_id:d.entity_id.trim(),home_state:(d.home_state||"").trim()}))});
+    if(had.has("household"))await api("api/hub/household",loc.household);
     if(had.has("settings"))await api("api/hub/settings",{name:(loc.settings.name||"").trim(),entity_id:(loc.settings.entity_id||"").trim()});
     if(had.has("trackers"))await api("api/hub/trackers",{trackers:loc.trackers});
     if(had.has("card")){const r=await api("api/hub/card",loc.card);if(r&&r.sync)loc.card.sync=r.sync}
@@ -1140,6 +1153,7 @@ async function save(quiet){
 
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset.act==="dashpick"){loc.card.dash.target=t.value;loc.card.dash.path=[];mark("card");tg.list=null;tg.url=null;render()}
+  if(t.dataset.act==="hhadd"&&t.value){const p=ent.trackable.find(x=>x.id===t.value);loc.devices.push({label:p?p.name:t.value.split(".")[1],entity_id:t.value,home_state:""});mark("devices");render()}
   if(t.dataset.act==="dashwhere"){loc.card.dash.path=t.value?JSON.parse(t.value):[];mark("card")}
 });
 document.addEventListener("input",e=>{const t=e.target;if(t.dataset.k){setPath(t.dataset.k,t.type==="number"?Number(t.value):t.type==="checkbox"?t.checked:t.value);if(t.dataset.k==="loc.card.dash.auto")render()}});
@@ -1206,6 +1220,7 @@ document.addEventListener("click",async e=>{
   if(d.act==="usepic")choosePic(d.url);
   if(d.act==="uselink"){const v=($("#piclink").value||"").trim();if(!v){pic.msg="Paste a picture link first.";showPicker()}else choosePic(v)}
   if(d.act==="grp"){loc.card.rows[i].group=d.g;mark("card");render();cardSoon()}
+  if(d.act==="hh"){const m=new Set(loc.household.members);d.on?m.add(d.eid):m.delete(d.eid);loc.household.members=[...m];mark("household");render()}
   if(d.act==="adddev"){loc.devices.push({label:"",entity_id:"",home_state:""});mark("devices");render()}
   if(d.act==="deld"&&confirm("Remove this device?")){loc.devices.splice(i,1);mark("devices");render()}
   if(d.act==="addtrk"){loc.trackers.push({id:"",label:"",entity_id:"",home_state:"",toggle:false,tracker_id:""});mark("trackers");render()}

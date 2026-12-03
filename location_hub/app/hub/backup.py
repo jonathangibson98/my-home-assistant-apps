@@ -43,7 +43,8 @@ SAFETY = "location_hub_safety_"
 NAME_RE = re.compile(r"^location_hub_(backup|safety)_[A-Za-z0-9_.-]+\.json$")
 
 # Everything the hub keeps in its data folder.
-FILES = ("devices.json", "settings.json", "trackers.json", "card.json", "config.json", "arrivals.json")
+FILES = ("devices.json", "settings.json", "trackers.json", "card.json", "config.json", "arrivals.json",
+         "household.json")
 # Add-on options worth carrying over. mqtt_password is left out on purpose, and so are the backup
 # options themselves, so a restore never moves where backups are kept.
 OPTION_KEYS = ("sensor_name", "sync_entity_id", "unique_id", "log_level", "log_location_updates",
