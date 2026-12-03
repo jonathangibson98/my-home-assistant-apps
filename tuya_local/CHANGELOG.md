@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- **Cloud Intelligence plugs are now saved**: captured codes stay on the page after you stop the capture or restart the add-on. Name each plug so you know which is which, or delete it. **Stop and clear** is now **Stop capture**.
+
 ## 1.3.0
 
 - **Renamed to Local Devices** (sidebar, page title and the Home Assistant device). The add-on keeps its internal ID, so nothing needs reinstalling and your settings stay. The device in Settings → Devices is renamed on its own.

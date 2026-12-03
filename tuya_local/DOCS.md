@@ -44,7 +44,7 @@ If the account has no data point list for a device (or you added it by hand), th
 
 ## Cloud Intelligence plug codes
 
-The **Cloud Intelligence** tab gets the four codes (device name, access key, access token, product key) that the Cloud Intelligence Plugs integration asks for. Tap **Start capture**, set your phone's Wi-Fi proxy to the server and port shown, install and trust the certificate from http://mitm.it, then open the Cloud Intelligence app and tap into each plug. The codes appear on the page. Press **Stop and clear** afterwards, turn the phone's proxy off and delete the certificate profile. The capture stops by itself after 30 minutes and keeps nothing on disk. Treat the codes like passwords.
+The **Cloud Intelligence** tab gets the four codes (device name, access key, access token, product key) that the Cloud Intelligence Plugs integration asks for. Tap **Start capture**, set your phone's Wi-Fi proxy to the server and port shown, install and trust the certificate from http://mitm.it, then open the Cloud Intelligence app and tap into each plug. The codes appear on the page and are saved automatically. Type a name for each plug and tap **Save name**. Press **Stop capture** afterwards, turn the phone's proxy off and delete the certificate profile. The capture stops by itself after 30 minutes. Saved plugs are kept in `/data/ci_plugs.json` (so they are part of add-on backups) until you tap **Delete**. Treat the codes like passwords.
 
 ## Robot vacuums and friendly names
 

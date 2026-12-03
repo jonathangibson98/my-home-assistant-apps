@@ -572,6 +572,7 @@ async def index(r):
 
 # ---------- Cloud Intelligence key capture (a proxy you start on purpose) ----------
 CI_FILE = os.environ.get("CI_KEYS_FILE", "/tmp/ci_keys.json")
+CI_SAVED = os.path.join(DATA_DIR, "ci_plugs.json")
 CI_PORT = 8080
 CI_MINUTES = 30
 ci = {"proc": None, "until": 0.0}
@@ -617,10 +618,64 @@ def ci_keys():
         return []
 
 
+def ci_saved():
+    try:
+        with open(CI_SAVED) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def ci_write(path, plugs):
+    tmp = path + ".new"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(plugs, f)
+    os.replace(tmp, path)
+
+
+def ci_merge():
+    """Keep every captured plug. A newer capture updates the codes but never the name you typed."""
+    saved = ci_saved()
+    by_id = {p["deviceName"] or p["accessKey"]: p for p in saved}
+    changed = False
+    for k in ci_keys():
+        pid = k["deviceName"] or k["accessKey"]
+        p = by_id.get(pid)
+        if p is None:
+            p = by_id[pid] = {"id": pid, "name": ""}
+            saved.append(p)
+        new = {x: k[x] or p.get(x, "") for x in ("deviceName", "accessKey", "accessToken", "productKey")}
+        if any(p.get(x) != v for x, v in new.items()):
+            p.update(new)
+            changed = True
+    if changed:
+        ci_write(CI_SAVED, saved)
+    return saved
+
+
+async def post_ci_name(r):
+    body = await r.json()
+    saved = ci_saved()
+    for p in saved:
+        if p["id"] == body.get("id"):
+            p["name"] = str(body.get("name", "")).strip()[:60]
+            ci_write(CI_SAVED, saved)
+            return web.json_response({"ok": True})
+    return web.json_response({"ok": False, "error": "That plug is not saved any more."}, status=404)
+
+
+async def post_ci_delete(r):
+    pid = (await r.json()).get("id")
+    if os.path.exists(CI_FILE):  # or the running capture would bring it straight back
+        ci_write(CI_FILE, [k for k in ci_keys() if (k["deviceName"] or k["accessKey"]) != pid])
+    ci_write(CI_SAVED, [p for p in ci_saved() if p["id"] != pid])
+    return web.json_response({"ok": True})
+
+
 async def get_ci(r):
     run = ci_running()
     return web.json_response({"running": run, "ip": lan_ip(), "port": CI_PORT, "minutes_left": max(0, int((ci["until"] - time.time()) / 60)) if run else 0,
-                              "available": bool(shutil.which("mitmdump")), "keys": ci_keys()})
+                              "available": bool(shutil.which("mitmdump")), "plugs": ci_merge()})
 
 
 async def post_ci_start(r):
@@ -642,8 +697,9 @@ async def post_ci_start(r):
 
 async def post_ci_stop(r):
     ci_stop()
+    ci_merge()  # save anything captured since the page last looked
     try:
-        os.remove(CI_FILE)  # keys do not stay on disk once you are done
+        os.remove(CI_FILE)  # the temporary capture file; saved plugs are in /data
     except OSError:
         pass
     return web.json_response({"ok": True})
@@ -980,6 +1036,8 @@ app.router.add_get("/api/state", get_state)
 app.router.add_get("/api/ci", get_ci)
 app.router.add_post("/api/ci/start", post_ci_start)
 app.router.add_post("/api/ci/stop", post_ci_stop)
+app.router.add_post("/api/ci/name", post_ci_name)
+app.router.add_post("/api/ci/delete", post_ci_delete)
 app.router.add_post("/api/scan", post_scan)
 app.router.add_post("/api/device", post_device)
 app.router.add_get("/api/device", get_device)
