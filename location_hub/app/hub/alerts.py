@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 import aiohttp
 from aiohttp import web
 
+from . import household
+
 TOKEN = os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("MT_TOKEN", "")
 _BASE = os.environ.get("MT_HA_BASE", "http://supervisor/core").rstrip("/")
 API = _BASE + "/api"
@@ -225,6 +227,20 @@ class App:
         arr = self.arrivers(plc, trigger)
         who = " and ".join(self.name_of(e) for e in arr) or "Someone"
         present = self.present_names(plc, arr)
+        guests = False
+        if plc.get("zone") == "zone.home" and household.enabled():
+            ids = arr or self.who_ids(plc)
+            home = bool(ids) and all(household.is_member(e, self.name_of(e)) for e in ids)
+            guests = not home
+            name = household.label_for(home)
+            title = plc.get("title") or ""
+            if guests:
+                title = title.replace("Welcome Home", "Welcome to " + name)
+            extra = plc.get("extra") or ""
+            extra = (extra + " " if extra else "") + (
+                f"They are guests, not people who live there: call the house {name}, never their home."
+                if guests else f"They live there: call it {name}.")
+            plc = dict(plc, name=name, title=title, extra=extra)
         text, fell_back = await self.generate(plc, who, present)
         title = fmt(plc.get("title") or "{who} arrived at {place}", who, plc["name"], present)
         if send:

@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 import aiohttp
 from aiohttp import web
 
-from . import tracker
+from . import household, tracker
 
 log = logging.getLogger("hub.arrivals")
 
@@ -172,6 +172,14 @@ class App:
     def zname(self, zone: str) -> str:
         return self.zones.get(zone) or zslug(zone).replace("_", " ").title()
 
+    def place_for(self, zone: str, ids: list) -> str:
+        """The place name as these people would say it."""
+        if zone != "zone.home" or not ids or not household.enabled():
+            return self.zname(zone)
+        rows = {p["id"]: p for p in self.people()}
+        return household.label_for(all(
+            household.is_member(rows.get(i, {}).get("entity_id"), self.label(i)) for i in ids))
+
     def place_cfg(self, zone: str):
         return next((p for p in self.cfg["places"] if p["zone"] == zone), None)
 
@@ -195,7 +203,7 @@ class App:
         if s in BAD_STATES:
             return IGNORE
         hs = person["home_state"]
-        if s == "home" or (hs and s == hs):
+        if s == "home" or (hs and s == hs) or s in [x.lower() for x in household.home_values()]:
             return "zone.home"
         if s == "not_home":
             return None
@@ -214,7 +222,7 @@ class App:
 
     def attrs(self, zone: str, recent: list, ts: float) -> dict:
         s = zslug(zone)
-        a = {"place": self.zname(zone), "zone": zone,
+        a = {"place": self.place_for(zone, recent), "zone": zone,
              "people": [self.label(p) for p in recent],
              "arrived_at": datetime.fromtimestamp(ts, timezone.utc).isoformat() if ts else None,
              "count_here": len(self.here(zone))}
@@ -393,7 +401,7 @@ class App:
             t.cancel()
 
     async def _fire(self, zone: str, recent: list, key: str, test: bool) -> None:
-        body = {"place": self.zname(zone), "zone": zone, "place_slug": zslug(zone),
+        body = {"place": self.place_for(zone, recent), "zone": zone, "place_slug": zslug(zone),
                 "people": [self.label(p) for p in recent], "ids": recent, "key": key, "test": test}
         try:
             async with self.http.post(f"{API}/events/{EVENT}", json=body, headers=HDR,

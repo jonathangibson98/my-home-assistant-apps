@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.12.0 - 2026-12-03
+
+- **New Household tab** (under Location): mark each person Household or Other / guest.
+  - Household members see your house as **Home**, everyone else as **Our House**. Both words can be changed.
+  - Used by the Location sensor, dashboard card groups, arrival attributes and events, arrival alerts, and Travel Times names and live page.
+  - Entity IDs and arrival states stay the same. Nothing changes until someone is marked Household.
+
 ## 3.11.0 - 2026-12-03
 
 - **Travel Times only creates sensors for what you specify.**

@@ -3,6 +3,8 @@ from urllib.parse import quote
 from aiohttp import web
 from math import radians, sin, cos, sqrt, atan2
 
+from . import household
+
 try:
     import paho.mqtt.client as mqtt
 except ImportError:
@@ -531,6 +533,8 @@ async def update(s):
     attrs, count = {}, 0
     for label, (eid, home_state) in ENT.items():
         val, home = await resolve(s, eid, home_state, label)
+        if home:
+            val = household.label_for(household.is_member(eid, label))
         attrs[label] = val
         count += home
 
@@ -554,6 +558,7 @@ async def convert_one(s, row):
         return None
 
     homes = [x.strip().lower() for x in (row.get("home_state") or "home").split(",") if x.strip()]
+    homes += [x.lower() for x in household.home_values()]
     attrs = {"source_sensor": src, "reported_state": raw}
 
     if raw.lower() in homes:
@@ -697,6 +702,8 @@ def load_card():
             grp, ent = CARD_SEED.get(key, ("friends", "person." + key))
             r = {"group": grp, "entity": ent, "picture": ""}
         grp = r.get("group", "friends")
+        if grp != "hidden" and household.enabled():
+            grp = "household" if household.is_member(d.get("entity_id"), label) else "friends"
         rows.append({
             "key": key,
             "label": label,
@@ -759,11 +766,18 @@ def _yq(s):
     # YAML single-quoted string: a single quote is written as two
     return "'" + str(s).replace("'", "''") + "'"
 
+def home_test(sensor, key):
+    """Template test: is this person at the house, whatever word is used for it."""
+    values = household.home_values()
+    if len(values) == 1:
+        return "is_state_attr('" + sensor + "','" + key + "','" + values[0] + "')"
+    return "state_attr('" + sensor + "','" + key + "') in [" + ",".join("'" + v + "'" for v in values) + "]"
+
 def card_tile(row, sensor):
     key, ent = row["key"], row["entity"]
     toggle = ent.startswith("input_boolean.")
     sec = "{{ state_attr('" + sensor + "','" + key + "') }}"
-    home_if = "is_state_attr('" + sensor + "','" + key + "','Home')"
+    home_if = home_test(sensor, key)
     if row["picture"]:
         pic = _yq(row["picture"])
     elif ent.startswith("person."):
@@ -827,7 +841,7 @@ card_sync = {"ok": None, "msg": "", "t": 0.0, "hash": "", "missing": [], "url": 
 def tile_object(row, sensor):
     key, ent = row["key"], row["entity"]
     toggle = ent.startswith("input_boolean.")
-    home_if = "is_state_attr('" + sensor + "','" + key + "','Home')"
+    home_if = home_test(sensor, key)
     if row["picture"]:
         pic = row["picture"]
     elif ent.startswith("person."):
@@ -1167,6 +1181,18 @@ async def handle_post_devices(request):
     _spawn(sync_card_safe(request.app["session"]))   # a new or renamed person shows up on the dashboard card
     return web.json_response({"status": "ok"})
 
+async def handle_get_household(request):
+    return web.json_response(household.load())
+
+async def handle_post_household(request):
+    from . import travel  # imported late, like everywhere else: it reads its data files at import time
+    household.save(await request.json())
+    logging.info("Updated household list via Web UI")
+    await safe_update_all(request.app["session"])
+    travel.refresh_names()
+    _spawn(sync_card_safe(request.app["session"], force=True))
+    return web.json_response({"status": "ok"})
+
 async def handle_get_trackers(request):
     return web.json_response(load_trackers())
 
@@ -1295,7 +1321,7 @@ async def handle_card_preview(request):
                 pic, source = "/local/person/" + r["key"] + ".png", "default"
         loc = attrs.get(r["key"])
         tiles.append({"key": r["key"], "label": r["label"], "group": r["group"], "picture": pic, "source": source,
-                      "secondary": "" if loc is None else str(loc), "home": loc == "Home",
+                      "secondary": "" if loc is None else str(loc), "home": loc in household.home_values(),
                       "toggle": r["entity"].startswith("input_boolean.")})
     return web.json_response({"tiles": tiles, "yaml": build_card_yaml(card), "sensor": sensor})
 
@@ -1438,6 +1464,8 @@ def add_routes(app):
     r = app.router
     r.add_get('/api/hub/devices', handle_get_devices)
     r.add_post('/api/hub/devices', handle_post_devices)
+    r.add_get('/api/hub/household', handle_get_household)
+    r.add_post('/api/hub/household', handle_post_household)
     r.add_get('/api/hub/trackers', handle_get_trackers)
     r.add_post('/api/hub/trackers', handle_post_trackers)
     r.add_get('/api/hub/card', handle_get_card)

@@ -3,6 +3,7 @@
 Everyone's location sensor for Home Assistant, clickable switches, device trackers, a dashboard card generator, AI arrival alerts and near real-time Waze travel times. One add-on, one sidebar entry.
 
 **Location**
+- Household tab: mark who lives there and who is a guest. Household sees `Home`, everyone else sees `Our House`
 - One sensor with everyone's `Home` / `City, State` / zone name (or the place name once someone has stayed put for a set time), and a count of who is home. **You choose its name and entity ID** in the Configuration tab (or on the Location page) and Home Assistant follows when you change it
 - Switches: tap `input_boolean` / `switch` entities to flip them
 - Sensors to Device Trackers: turn any sensor into a real `device_tracker`
