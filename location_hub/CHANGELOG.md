@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.11.0 - 2026-12-03
+
+- **Travel Times only creates sensors for what you specify.**
+  - Adding a place (Find tab) now makes routes only for the people you tick under "Also track it from". Tick nobody and it is just saved as a place, with no sensors. Nothing is ticked by default.
+  - Each distance tracker has "Drive-time sensor" and "Distance sensor" switches. Both default on, so existing trackers are unchanged. Switching one off removes that sensor.
+- **Easier to keep it out of the database** (Settings > Database):
+  - **Small database mode**: whole numbers, no ETA / last-calculated / straight-line attributes, no long-term statistics, so far fewer rows.
+  - **Keep them out of the database**: shows the exact `recorder: exclude:` block for your sensors with a Copy button. Home Assistant only reads that from `configuration.yaml`, so paste it in and restart.
+  - **Clear stored history now**, or **Clear their history for me** (hourly or daily), deletes what is already stored for those sensors.
+- Existing routes are not removed automatically. Everything defaults to off, so nothing changes until you choose.
+
 ## 3.10.0 - 2026-12-01
 
 - **Travel Times is now part of Location Hub.** Everything from the separate Travel Times add-on (1.10.0) moved in, and that add-on is retired:
