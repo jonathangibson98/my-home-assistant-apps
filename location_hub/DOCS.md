@@ -107,15 +107,22 @@ It needs the same MQTT broker as the location sensor (the MQTT options on the Co
 - Routes: grouped by person. Tap a person's name to track every place for them; tap a chip to turn a single route on or off.
 - Groups: 2+ people going to one or more places (for example you and your partner heading home or to the airport). Each destination you pick gets its own sensor. The state follows the rule you pick (longest, shortest or combined total); attributes list each person and the total time and distance.
 - Trackers: how far apart people are. Pick 2 people for one tracker, or 3+ and every pair is tracked (3 people = 3 pairs, 4 = 6, up to 8).
-  Each tracker makes a drive-time sensor and a distance sensor. Choose what they report: the farthest pair (how spread out the group is), the closest pair, or the average.
+  Each tracker makes a drive-time sensor and a distance sensor (under "Sensors to create" you can switch either one off, or both). Choose what they report: the farthest pair (how spread out the group is), the closest pair, or the average.
   Attributes list every pair (drive minutes, road distance, straight-line distance) plus the closest and farthest pair. Tick "Also make a sensor for each pair" for one sensor per combination.
   Each pair needs one Waze call (A to B; the time is the same either way), shared with any existing person-to-person route, and the usual moving/parked update speeds apply.
-- Find a place (fast): the Find tab's "Address" mode searches US Census, OpenStreetMap and Photon at the same time and shows results as soon as the first answers. It also does search-as-you-type, businesses, and "lat, lon". Tap Add to make it a place with routes for the people ticked.
+- Find a place (fast): the Find tab's "Address" mode searches US Census, OpenStreetMap and Photon at the same time and shows results as soon as the first answers. It also does search-as-you-type, businesses, and "lat, lon". Tap Add to save it as a place. It only gets routes (sensors) for the people you tick under "Also track it from"; tick nobody and it is just saved, with no sensors.
   The 🔎 button on a place does the same and fills in that place's coordinates.
 - Find a place (AI): choose an `ai_task` entity in Settings, type e.g. "closest Lowe's", pick Near Home or a person, and tap Add.
-  The model suggests places, the add-on geocodes the addresses for accurate coordinates, and the place is added with routes for the people ticked.
+  The model suggests places, the add-on geocodes the addresses for accurate coordinates, and the place is added, with routes only for the people ticked (none if you tick nobody).
   Results are only as good as the model's knowledge; a model with web search gives the best results.
 - Save. Sensors appear under Settings > Devices & services > MQTT.
+
+### Keeping Travel Times out of the database
+Every sensor writes to Home Assistant's history database each time its state or attributes change, and the add-on cannot stop that itself. These options (Settings > Database) cut it down:
+- **Only make what you pick.** Places you add create no sensors until you tick a person; trackers let you turn off the drive-time and/or distance sensor, and switching one off deletes that sensor. Routes you already have stay until you untick them.
+- **Small database mode.** Whole-number minutes and distance, no ETA / last-calculated / straight-line attributes, and no long-term statistics. Values only change when the answer really changes, so far fewer rows are written. It takes effect on the next update and republishes the sensors.
+- **Keep them out completely.** Open *Keep them out of the database* in the same settings page: it lists your exact Travel Times sensors as a ready-to-paste `recorder:` block. Paste it into `configuration.yaml` (merge it if you already have a `recorder:` section) and restart Home Assistant. Excluded sensors still work for cards and automations; they just have no history graph.
+- **Clean up.** *Clear stored history now* deletes what is already stored for those sensors. *Clear their history for me* does that automatically every hour or day. That removes history after it was written; it does not stop it being written.
 
 ### Direction of travel (optional)
 Switch it on only where you want it. It adds one sensor each and uses no extra Waze calls: it compares the straight-line distance now with the distance a few minutes ago (Settings > Direction of travel).

@@ -14,6 +14,7 @@ Everyone's location sensor for Home Assistant, clickable switches, device tracke
 **Travel Times**
 - Drive-time sensors from Waze for every person x place you pick (`sensor.<person>_to_<place>` with distance, route, ETA and arrived), polled fast while someone is moving and slow while they sit still
 - Person to person routes, groups heading to the same place, distance trackers between people, direction of travel, address and AI place search, backups, and a Travel Times dashboard card
+- Only creates the sensors you pick, with a small-database mode and a ready-made recorder exclude list to keep them out of history
 - Non-admin Home Assistant users see the Live page only
 
 **Alerts**

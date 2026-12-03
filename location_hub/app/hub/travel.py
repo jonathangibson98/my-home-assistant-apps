@@ -103,6 +103,8 @@ DEFAULT_SETTINGS = {
     "backup_dir": os.path.join(DATA, "backups"),
     "backup_auto": "off",        # off | daily | weekly
     "backup_keep": 10,           # how many backup files to keep in the folder
+    "db_light": False,           # small-database mode: fewer attributes that change on every update, no statistics
+    "db_autoclean": "off",       # off | hourly | daily: clear these sensors' stored history
 }
 
 COORD_RE = re.compile(r"^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
@@ -132,6 +134,20 @@ _home_cache = {"t": 0.0, "pt": None}
 # ----------------------------------------------------------------- helpers
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "_", str(s).lower()).strip("_") or "x"
+
+
+def light_on():
+    """Small-database mode: leave out what changes on every update and the long-term statistics."""
+    return bool((cfg or {}).get("settings", {}).get("db_light"))
+
+
+def stat_class():
+    return {} if light_on() else {"state_class": "measurement"}
+
+
+def tracker_wants(t, kind):
+    """Which of a tracker's two sensors ("time", "dist") you asked for. Older setups have both."""
+    return bool(t.get(kind + "_sensor", True))
 
 
 def haversine(a, b):
@@ -519,7 +535,7 @@ def publish_group_discovery(g, ends):
             "availability_topic": STATUS_TOPIC,
             "unit_of_measurement": "min",
             "device_class": "duration",
-            "state_class": "measurement",
+            **stat_class(),
             "icon": "mdi:account-group",
             "device": DEVICE,
         }
@@ -555,10 +571,11 @@ def group_state(c, g, did, snap):
         "shortest_minutes": round(min(mins), 1),
         "total_distance": round(sum(x["distance"] for x in members), 1), "distance_unit": unit,
         "arrived": all(x["arrived"] for x in members),
-        "eta": (now + timedelta(minutes=minutes if mode != "sum" else max(mins))).isoformat(timespec="seconds"),
-        "last_calculated": now.isoformat(timespec="seconds"),
         "destination": d["target"],
     }
+    if not light_on():  # these change on every update, so each one is a new row in the database
+        attrs["eta"] = (now + timedelta(minutes=minutes if mode != "sum" else max(mins))).isoformat(timespec="seconds")
+        attrs["last_calculated"] = now.isoformat(timespec="seconds")
     if dir_now.get("g|" + group_key(g, did)):
         attrs["direction"] = dir_now["g|" + group_key(g, did)]
     return minutes, attrs
@@ -607,8 +624,10 @@ def tracker_topics(c):
     """Every discovery topic the trackers in this config own (used to delete stale entities)."""
     out = set()
     for t in c.get("trackers", []):
-        out.add(tracker_disc(t["id"], "time"))
-        out.add(tracker_disc(t["id"], "dist"))
+        if tracker_wants(t, "time"):
+            out.add(tracker_disc(t["id"], "time"))
+        if tracker_wants(t, "dist"):
+            out.add(tracker_disc(t["id"], "dist"))
         if t.get("pair_sensors"):
             for a, b in tracker_pairs(t):
                 out.add(tracker_pair_disc(t["id"], f"{a}_{b}"))
@@ -669,16 +688,18 @@ def publish_tracker_discovery(c, t):
     unit = "mi" if c["settings"]["units"] == "imperial" else "km"
     people = {p["id"]: p for p in c["people"]}
     tid, base = t["id"], f"{BASE}/tracker/{t['id']}"
-    common = {"availability_topic": STATUS_TOPIC, "state_class": "measurement", "device": DEVICE,
+    common = {"availability_topic": STATUS_TOPIC, **stat_class(), "device": DEVICE,
               "json_attributes_topic": f"{base}/attrs"}
-    pub(tracker_disc(tid, "time"), json.dumps({
-        **common, "name": f"{t['name']} drive time", "unique_id": f"{BASE}_tracker_{tid}_time",
-        "default_entity_id": f"sensor.{slug(t['name'])}_drive_time", "state_topic": f"{base}/time",
-        "unit_of_measurement": "min", "device_class": "duration", "icon": "mdi:car-multiple"}))
-    pub(tracker_disc(tid, "dist"), json.dumps({
-        **common, "name": f"{t['name']} distance", "unique_id": f"{BASE}_tracker_{tid}_dist",
-        "default_entity_id": f"sensor.{slug(t['name'])}_distance", "state_topic": f"{base}/dist",
-        "unit_of_measurement": unit, "device_class": "distance", "icon": "mdi:map-marker-distance"}))
+    if tracker_wants(t, "time"):
+        pub(tracker_disc(tid, "time"), json.dumps({
+            **common, "name": f"{t['name']} drive time", "unique_id": f"{BASE}_tracker_{tid}_time",
+            "default_entity_id": f"sensor.{slug(t['name'])}_drive_time", "state_topic": f"{base}/time",
+            "unit_of_measurement": "min", "device_class": "duration", "icon": "mdi:car-multiple"}))
+    if tracker_wants(t, "dist"):
+        pub(tracker_disc(tid, "dist"), json.dumps({
+            **common, "name": f"{t['name']} distance", "unique_id": f"{BASE}_tracker_{tid}_dist",
+            "default_entity_id": f"sensor.{slug(t['name'])}_distance", "state_topic": f"{base}/dist",
+            "unit_of_measurement": unit, "device_class": "distance", "icon": "mdi:map-marker-distance"}))
     if t.get("pair_sensors"):
         for a, b in tracker_pairs(t):
             if a not in people or b not in people:
@@ -689,7 +710,7 @@ def publish_tracker_discovery(c, t):
                 "default_entity_id": f"sensor.{slug(an)}_and_{slug(bn)}_drive_time",
                 "state_topic": f"{base}/pair/{key}/state", "json_attributes_topic": f"{base}/pair/{key}/attrs",
                 "availability_topic": STATUS_TOPIC, "unit_of_measurement": "min",
-                "device_class": "duration", "state_class": "measurement", "icon": "mdi:map-marker-distance",
+                "device_class": "duration", **stat_class(), "icon": "mdi:map-marker-distance",
                 "device": DEVICE}))
 
 
@@ -709,7 +730,9 @@ def publish_trackers():
             tracker_live[t["id"]]["t"] = time.time()
         if r["minutes"] is None:
             continue  # nothing calculated yet
-        key = json.dumps([r["minutes"], r["distance"], r["straight_line"], r["mode"], r["unit"], r["pairs"], dir_now.get("t|" + t["id"])])
+        light = light_on()
+        pairs_out = [{k: v for k, v in x.items() if not (light and k == "straight_line")} for x in r["pairs"]]
+        key = json.dumps([r["minutes"], r["distance"], None if light else r["straight_line"], r["mode"], r["unit"], pairs_out, dir_now.get("t|" + t["id"])])
         with lock:
             if tracker_cache.get(t["id"]) == key:
                 continue
@@ -720,26 +743,30 @@ def publish_trackers():
             "tt_kind": "tracker", "tt_from": t["name"], "distance": r["distance"],
             "mode": r["mode"], "pair_count": r["pair_count"], "pairs_ready": r["ready"],
             "together": r["together"], "distance_unit": r["unit"],
-            "straight_line_distance": r["straight_line"],
             "farthest_pair": r["farthest_pair"], "closest_pair": r["closest_pair"],
             "longest_minutes": max(x["minutes"] for x in ready),
             "shortest_minutes": min(x["minutes"] for x in ready),
             "average_minutes": round(sum(x["minutes"] for x in ready) / len(ready), 1),
-            "pairs": [{k: v for k, v in x.items() if k != "key"} for x in r["pairs"]],
-            "last_calculated": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "pairs": [{k: v for k, v in x.items() if k != "key"} for x in pairs_out],
         }
+        if not light:  # these change on every update, so each one is a new row in the database
+            attrs["straight_line_distance"] = r["straight_line"]
+            attrs["last_calculated"] = datetime.now().astimezone().isoformat(timespec="seconds")
         if dir_now.get("t|" + t["id"]):
             attrs["direction"] = dir_now["t|" + t["id"]]
-        pub(f"{base}/time", str(r["minutes"]))
-        if r["distance"] is not None:
+        if tracker_wants(t, "time"):
+            pub(f"{base}/time", str(r["minutes"]))
+        if r["distance"] is not None and tracker_wants(t, "dist"):
             pub(f"{base}/dist", str(r["distance"]))
         pub(f"{base}/attrs", json.dumps(attrs))
         if t.get("pair_sensors"):
             for x in ready:
                 pub(f"{base}/pair/{x['key']}/state", str(x["minutes"]))
-                pub(f"{base}/pair/{x['key']}/attrs", json.dumps({
-                    "between": [x["a"], x["b"]], "distance": x["distance"], "distance_unit": r["unit"],
-                    "straight_line_distance": x["straight_line"], "arrived": x["arrived"]}))
+                pair_attrs = {"between": [x["a"], x["b"]], "distance": x["distance"], "distance_unit": r["unit"],
+                              "straight_line_distance": x["straight_line"], "arrived": x["arrived"]}
+                if light:
+                    pair_attrs.pop("straight_line_distance")
+                pub(f"{base}/pair/{x['key']}/attrs", json.dumps(pair_attrs))
 
 
 # ------------------------------------------------------- direction of travel
@@ -1032,7 +1059,7 @@ def publish_discovery(p, d):
         "availability_topic": STATUS_TOPIC,
         "unit_of_measurement": "min",
         "device_class": "duration",
-        "state_class": "measurement",
+        **stat_class(),
         "icon": "mdi:car-clock",
         "device": DEVICE,
     }
@@ -1113,7 +1140,10 @@ def start_mqtt():
 def record_result(p, d, st, minutes, dist_m, via, s, arrived):
     now = datetime.now().astimezone()
     unit = "mi" if s["units"] == "imperial" else "km"
-    dist = round(dist_m / (1609.344 if unit == "mi" else 1000.0), 1)
+    per_unit = 1609.344 if unit == "mi" else 1000.0
+    dist = round(dist_m / per_unit, 1)
+    if s.get("db_light"):  # whole numbers change less often, so the database gets fewer rows
+        minutes, dist = int(round(minutes)), int(round(dist_m / per_unit))
     eta = now + timedelta(minutes=minutes)
     st["minutes"] = minutes
     st["distance"] = dist
@@ -1126,11 +1156,12 @@ def record_result(p, d, st, minutes, dist_m, via, s, arrived):
         "distance_unit": unit,
         "route": via,
         "arrived": arrived,
-        "eta": eta.isoformat(timespec="seconds"),
-        "last_calculated": now.isoformat(timespec="seconds"),
         "origin": p["entity"],
         "destination": d["target"],
     }
+    if not s.get("db_light"):  # these change on every update, so each one is a new row in the database
+        st["attrs"]["eta"] = eta.isoformat(timespec="seconds")
+        st["attrs"]["last_calculated"] = now.isoformat(timespec="seconds")
     if dir_now.get(f"{p['id']}|{d['id']}"):
         st["attrs"]["direction"] = dir_now[f"{p['id']}|{d['id']}"]
     if (p["id"], d["id"]) in pairs_of(cfg):
@@ -1233,6 +1264,10 @@ def worker():
             maybe_auto_backup()
         except Exception:
             log.exception("backup check crashed")
+        try:
+            maybe_autoclean()
+        except Exception:
+            log.exception("database clean-up crashed")
         time.sleep(LOOP_SECONDS)
 
 
@@ -1392,6 +1427,8 @@ def clean_cfg(body):
         trackers.append({"id": new_id(t.get("id")), "name": name, "members": members,
                          "mode": t.get("mode") if t.get("mode") in TRACKER_MODES else "max",
                          "pair_sensors": bool(t.get("pair_sensors")),
+                         "time_sensor": bool(t.get("time_sensor", True)),
+                         "dist_sensor": bool(t.get("dist_sensor", True)),
                          **({"direction": True} if t.get("direction") else {})})
 
     b = body.get("settings") or {}
@@ -1412,6 +1449,8 @@ def clean_cfg(body):
     s["backup_dir"] = safe_dir(str(b.get("backup_dir") or "").strip()) or DEFAULT_SETTINGS["backup_dir"]
     s["backup_auto"] = b.get("backup_auto") if b.get("backup_auto") in ("off", "daily", "weekly") else "off"
     s["backup_keep"] = clamp(b.get("backup_keep"), 1, 100, 10)
+    s["db_light"] = bool(b.get("db_light"))
+    s["db_autoclean"] = b.get("db_autoclean") if b.get("db_autoclean") in ("off", "hourly", "daily") else "off"
     return {"people": people, "destinations": dests, "routes": routes, "groups": groups,
             "trackers": trackers, "settings": s}
 
@@ -1691,6 +1730,93 @@ def refresh_card_if_installed():
         log.warning("Could not update the dashboard card: %s", e)
 
 
+# --------------------------------------------------------------- database
+# MQTT sensors cannot ask Home Assistant to leave them out of the database: only the recorder's own
+# exclude list (configuration.yaml, needs a restart) does that. So this gives you that list ready to paste,
+# can clear what is already stored, and can keep clearing it for you.
+DB_STATE = os.path.join(DATA, "db_state.json")
+
+
+def expected_entity_ids(c):
+    """The entity ids the sensors get on first creation (used when Home Assistant's registry can't say)."""
+    people = {p["id"]: p for p in c["people"]}
+    ends = endpoints_of(c)
+    out = set()
+    for (pid, did), (p, d) in pairs_of(c).items():
+        out.add(f"sensor.{slug(p['name'])}_to_{slug(d['name'])}")
+    for g in c.get("groups", []):
+        for did in group_dests(g):
+            if did in ends:
+                out.add(f"sensor.{slug(g['name'])}_to_{slug(ends[did]['name'])}")
+    for t in c.get("trackers", []):
+        if tracker_wants(t, "time"):
+            out.add(f"sensor.{slug(t['name'])}_drive_time")
+        if tracker_wants(t, "dist"):
+            out.add(f"sensor.{slug(t['name'])}_distance")
+        if t.get("pair_sensors"):
+            for a, b in tracker_pairs(t):
+                if a in people and b in people:
+                    out.add(f"sensor.{slug(people[a]['name'])}_and_{slug(people[b]['name'])}_drive_time")
+    return out
+
+
+def db_entities():
+    """(entity ids, how they were found). Reads the real ids from Home Assistant, so renamed sensors are right."""
+    with lock:
+        c = json.loads(json.dumps(cfg))
+    res = ha_ws_call("config/entity_registry/list")
+    if not res.get("success"):
+        raise RuntimeError("Home Assistant would not list its entities")
+    mqtt_sensors = sorted(e["entity_id"] for e in (res.get("result") or [])
+                          if e.get("platform") == "mqtt" and str(e.get("entity_id", "")).startswith("sensor."))
+    try:  # the short list leaves out unique ids, so ask for the full entries of the MQTT sensors
+        full = ha_ws_call("config/entity_registry/get_entries", entity_ids=mqtt_sensors)
+        if not full.get("success"):
+            raise RuntimeError("no entries")
+        rows = full.get("result") or {}
+        found = sorted(eid for eid, e in rows.items()
+                       if e and str(e.get("unique_id") or "").startswith(BASE + "_"))
+        return found, "registry"
+    except Exception as e:
+        log.info("Could not read unique ids (%s); using the names the sensors were created with", e)
+        return sorted(set(mqtt_sensors) & expected_entity_ids(c)), "names"
+
+
+def recorder_yaml(ids):
+    return "recorder:\n  exclude:\n    entities:\n" + "".join(f"      - {i}\n" for i in ids)
+
+
+def purge_now(ids):
+    """Delete the stored history of these sensors (not the long-term statistics)."""
+    if not ids:
+        raise RuntimeError("No Travel Times sensors found in Home Assistant yet")
+    r = requests.post(HA + "/services/recorder/purge_entities", headers=HDR,
+                      json={"entity_id": ids, "keep_days": 0}, timeout=30)
+    if r.status_code >= 400:
+        raise RuntimeError("Home Assistant said %s: %s" % (r.status_code, r.text[:120]))
+    return len(ids)
+
+
+def maybe_autoclean():
+    with lock:
+        mode = (cfg.get("settings") or {}).get("db_autoclean", "off")
+    if mode not in ("hourly", "daily"):
+        return
+    st = load_json(DB_STATE, {})
+    gap = 3600 if mode == "hourly" else 86400
+    if time.time() - st.get("last", 0) < gap:
+        return
+    st["last"] = time.time()  # even on failure: try again next time, not every 5 seconds
+    try:
+        ids, _ = db_entities()
+        st["count"] = purge_now(ids) if ids else 0
+        st["error"] = ""
+    except Exception as e:
+        st["error"] = str(e)[:150]
+        log.warning("Clearing the database history failed: %s", e)
+    save_json(DB_STATE, st)
+
+
 # ------------------------------------------------------------------ Flask UI
 app = Flask(__name__)
 VIEWER_OK = {"/", "/api/config", "/api/status"}
@@ -1904,6 +2030,27 @@ def api_card():
 def api_card_install():
     try:
         return jsonify(install_card())
+    except Exception as e:
+        return jsonify(error=str(e)[:200]), 400
+
+
+@app.get("/api/db")
+def api_db():
+    try:
+        ids, _ = db_entities()
+    except Exception as e:
+        return jsonify(error=str(e)[:200]), 400
+    with lock:
+        s = cfg.get("settings", {})
+    return jsonify(ids=ids, yaml=recorder_yaml(ids), light=bool(s.get("db_light")), autoclean=s.get("db_autoclean", "off"),
+                   last=load_json(DB_STATE, {}))
+
+
+@app.post("/api/db/purge")
+def api_db_purge():
+    try:
+        ids, _ = db_entities()
+        return jsonify(ok=True, count=purge_now(ids))
     except Exception as e:
         return jsonify(error=str(e)[:200]), 400
 
@@ -2634,7 +2781,7 @@ window.__hbAddon = "location_hub";
  <div class="card stack">
   <input id="q" autocomplete="off" enterkeyhint="search" oninput="typeahead()" onkeydown="if(event.key==='Enter')doSearch()">
   <select id="near"></select>
-  <div><div class="sub">Also add routes from:</div><div id="sopts" class="chips"></div></div>
+  <div><div class="sub">Also track it from (leave empty to just save the place):</div><div id="sopts" class="chips"></div></div>
   <button class="p" onclick="doSearch()">Search</button>
  </div>
  <div id="sres"></div>
@@ -2649,7 +2796,7 @@ window.__hbAddon = "location_hub";
 <div id="sheet" class="sheet" onclick="if(event.target===this)closeSheet()"><div id="sheetbody"></div></div>
 <script>
 let S=null,SR=[],BR=null,BK=null,page='live',sub='people',dirty=false,fmode='quick',qseq=0,qtimer=null;
-const OFF=new Set();const $=s=>document.querySelector(s);
+const ON=new Set(); /* people ticked under "Also track it from"; empty = just save the place */const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rid=()=>{const a=new Uint8Array(4);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else a.forEach((_,i)=>a[i]=Math.random()*256);return Array.from(a,b=>b.toString(16).padStart(2,'0')).join('')};
 const nameOf=id=>{const p=S.config.people.find(x=>x.id===id);if(p)return p.name||'(unnamed)';const d=S.config.destinations.find(x=>x.id===id);return d?(d.name||'(unnamed)'):'?'};
@@ -2826,15 +2973,17 @@ function renderTrackers(){
     const sub=()=>{const n=t.members.length;return n<2?'pick 2+ people':`${n} people · ${nPairs(n)} pair${nPairs(n)>1?'s':''}`};
     const nm=document.createElement('input');nm.placeholder='Name (blank = use the names)';nm.value=t.name||'';
     const md=selCtl(TMODES,t.mode||'max',v=>{t.mode=v;touch();renderLive(S.status)});
-    const pairs=tgl('Also make a sensor for each pair',!!t.pair_sensors,()=>{t.pair_sensors=!t.pair_sensors;pairs.classList.toggle('on',t.pair_sensors);touch()});
+    const pairs=tgl('A sensor for each pair',!!t.pair_sensors,()=>{t.pair_sensors=!t.pair_sensors;pairs.classList.toggle('on',t.pair_sensors);touch()});
+    const tsen=tgl('Drive-time sensor',t.time_sensor!==false,()=>{t.time_sensor=t.time_sensor===false;tsen.classList.toggle('on',t.time_sensor);touch()});
+    const dsen=tgl('Distance sensor',t.dist_sensor!==false,()=>{t.dist_sensor=t.dist_sensor===false;dsen.classList.toggle('on',t.dist_sensor);touch()});
     const rm=document.createElement('button');rm.className='d';rm.textContent='Remove tracker';rm.onclick=()=>{S.config.trackers.splice(i,1);touch();renderTrackers();renderSeg();renderLive(S.status)};
     const a=acc('t'+t.id,ttl(),sub(),b);
-    b.append(lab('Name'),nm,lab('People to track (2 or more, every pair is tracked)'),chipset(pItems(),t.members,()=>{a.setT(ttl(),sub());renderLive(S.status)}),lab('Sensors report'),md,lab('Extras'),pairs,tgl('Also track direction (closing in or spreading apart)',!!t.direction,function(){t.direction=!t.direction;this.classList.toggle('on',!!t.direction);touch();renderLive(S.status)}),rm);
+    b.append(lab('Name'),nm,lab('People to track (2 or more, every pair is tracked)'),chipset(pItems(),t.members,()=>{a.setT(ttl(),sub());renderLive(S.status)}),lab('Sensors report'),md,lab('Sensors to create'),tsen,dsen,pairs,lab('Extras'),tgl('Also track direction (closing in or spreading apart)',!!t.direction,function(){t.direction=!t.direction;this.classList.toggle('on',!!t.direction);touch();renderLive(S.status)}),rm);
     nm.oninput=()=>{t.name=nm.value;a.setT(ttl(),sub());touch();renderLive(S.status)};
     el.append(a);
   });
-  el.append(addBtn('+ Add tracker',()=>{const id=rid();S.config.trackers.push({id,name:'',members:S.config.people.slice(0,2).map(p=>p.id),mode:'max',pair_sensors:false});OPEN.add('t'+id);touch();renderTrackers();renderSeg()}));
-  hint(el,'A tracker shows how far people are from each other. 2 people = one distance; a bigger group tracks every pair. You get a drive-time sensor and a distance sensor.');
+  el.append(addBtn('+ Add tracker',()=>{const id=rid();S.config.trackers.push({id,name:'',members:S.config.people.slice(0,2).map(p=>p.id),mode:'max',pair_sensors:false,time_sensor:true,dist_sensor:true});OPEN.add('t'+id);touch();renderTrackers();renderSeg()}));
+  hint(el,'A tracker shows how far people are from each other. 2 people = one distance; a bigger group tracks every pair. Pick below which sensors it creates: drive time, distance, one per pair. Anything you switch off is removed from Home Assistant when you Save.');
 }
 function fillAll(){
   for(const p of S.config.people)for(const d of S.config.destinations)
@@ -2872,10 +3021,28 @@ function renderSettings(){
     ai=selCtl([['','None (place search off)'],...opts.map(o=>[o.id,`${o.name} (${o.id})`])],s.ai_task_entity||'',set('ai_task_entity'));
   }else{ai=document.createElement('input');ai.placeholder='ai_task.your_entity';ai.value=s.ai_task_entity||'';ai.oninput=()=>{s.ai_task_entity=ai.value.trim();touch()}}
   el.append(group('AI place search',[field('AI Task entity',ai,S.ai_tasks.length?'Used by the Find tab':'No ai_task entities found. Add an AI Task provider (Google, OpenAI, Ollama…) or type the entity id')]));
+  const lightChk=document.createElement('input');lightChk.type='checkbox';lightChk.checked=!!s.db_light;lightChk.onchange=()=>{s.db_light=lightChk.checked;touch()};
+  el.append(group('Database',[
+    field('Small database mode',lightChk,'Leaves out what changes on every update (ETA, last calculated, straight-line distance), shows whole minutes and distances, and skips long-term statistics. Each sensor then only writes to the database when its time really changes. Press Save after changing it. Statistics already collected stay until you remove them under Developer tools > Statistics'),
+    field('Clear their history for me',selCtl([['off','Off'],['hourly','Every hour'],['daily','Once a day']],s.db_autoclean||'off',set('db_autoclean')),'Deletes the stored history of the Travel Times sensors on that schedule. No restart needed, but it clears after the fact. The exclude list below stops it being stored at all')]));
+  const dbb=body();dbb.innerHTML='<div class="sub">Checking…</div>';
+  el.append(acc('set-db','Keep them out of the database','Exact list to paste into Home Assistant',dbb));fillDb(dbb);
   const ib=body();ib.innerHTML=`<div class="sub">MQTT broker: ${esc(S.info.mqtt)}<br>Log level: ${esc(S.info.log_level)}</div><div class="hint">Change these on the add-on's Configuration tab, then restart the add-on.</div>`;
   el.append(acc('set-conn','Connection','',ib));
   const cb=body();cb.innerHTML='<div class="sub">Checking…</div>';
   el.append(acc('set-card','Dashboard card','Show travel times on any dashboard',cb));fillCard(cb);
+}
+async function fillDb(el){
+  let i;try{i=await (await fetch('api/db')).json()}catch(e){el.innerHTML='<div class="sub err">Could not reach the add-on</div>';return}
+  if(i.error){el.innerHTML=`<div class="sub err">${esc(i.error)}</div>`;return}
+  if(!i.ids.length){el.innerHTML='<div class="sub">No Travel Times sensors exist in Home Assistant yet. Add routes or trackers and Save first.</div>';return}
+  const last=i.last&&i.last.last?`<div class="hint">Last automatic clear: ${new Date(i.last.last*1000).toLocaleString()}${i.last.error?' (failed: '+esc(i.last.error)+')':''}</div>`:'';
+  el.innerHTML=`<div class="sub">${i.ids.length} sensor${i.ids.length===1?'':'s'} found.</div><div class="hint">Home Assistant only keeps a sensor out of the database through its recorder exclude list. Paste this into <b>configuration.yaml</b>, then restart Home Assistant once. If you already have a <b>recorder:</b> section, add just the entity lines under its <b>exclude: entities:</b>. Add new sensors later and this list changes, so copy it again.</div>`;
+  const pre=document.createElement('pre');pre.textContent=i.yaml;pre.style.cssText='background:#12121f;border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:12px;margin:8px 0';
+  const cp=document.createElement('button');cp.className='p';cp.style.cssText='width:100%;margin:0 0 8px';cp.textContent='Copy the list';cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(i.yaml);toast('Copied')};
+  const clr=document.createElement('button');clr.className='d';clr.style.cssText='width:100%';clr.textContent='Clear stored history now';
+  clr.onclick=async()=>{if(!confirm('Delete the stored history of all '+i.ids.length+' Travel Times sensors? Their current values stay.'))return;clr.disabled=true;const j=await J('api/db/purge');clr.disabled=false;toast(j.error?j.error:`Cleared ${j.count} sensors`,j.error?5000:3000)};
+  el.append(pre,cp,clr);el.insertAdjacentHTML('beforeend',last);
 }
 const CARD_YAML=`type: custom:travel-times-card
 title: Travel Times
@@ -2913,7 +3080,7 @@ function renderSearchOpts(){
   const el=$('#sopts');el.innerHTML='';
   S.config.people.forEach(p=>{
     const l=document.createElement('label');l.className='chip';
-    const c=document.createElement('input');c.type='checkbox';c.checked=!OFF.has(p.id);c.onchange=()=>{c.checked?OFF.delete(p.id):OFF.add(p.id)};
+    const c=document.createElement('input');c.type='checkbox';c.checked=ON.has(p.id);c.onchange=()=>{c.checked?ON.add(p.id):ON.delete(p.id)};
     l.append(c,p.name||'(unnamed)');el.append(l);
   });
   if(!S.config.people.length)el.innerHTML='<span class="sub">Add people in Setup first</span>';
@@ -2967,8 +3134,9 @@ async function doSearch(){
 function addResult(x,btn){
   const id=rid();
   S.config.destinations.push({id,name:(x.name||'Place').slice(0,40),target:`${x.lat}, ${x.lon}`});
-  S.config.people.forEach(p=>{if(p.id&&!OFF.has(p.id))S.config.routes.push({from:p.id,to:id})});
-  btn.textContent='Added ✓';btn.disabled=true;touch();renderDests();renderRoutes();renderSeg();renderLive(S.status);toast('Added. Press Save to start tracking.');
+  let n=0;S.config.people.forEach(p=>{if(p.id&&ON.has(p.id)){S.config.routes.push({from:p.id,to:id});n++}});
+  btn.textContent='Added ✓';btn.disabled=true;touch();renderDests();renderRoutes();renderSeg();renderLive(S.status);
+  toast(n?`Added with ${n} route${n>1?'s':''}. Press Save to start tracking.`:'Place saved with no sensors. Pick who tracks it on the Routes tab, then Save.',5000);
 }
 /* address picker sheet (used by the 🔎 button on a place) */
 function openAddrSheet(onPick){
