@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.13.0 - 2026-12-03
+
+- **Extra guests** (Location, Household tab): pick a Text helper, then type who else is at the house, separated by commas.
+  - Each name is added to the Location sensor as being at the house and counted.
+  - Changing the helper anywhere else in Home Assistant updates the sensor too.
+
 ## 3.12.0 - 2026-12-03
 
 - **New Household tab** (under Location): mark each person Household or Other / guest.

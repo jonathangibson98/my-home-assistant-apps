@@ -527,6 +527,20 @@ async def resolve(s, eid, home_state, label=None):
         return "Away", False
     return st, False
 
+async def add_guests(s, attrs):
+    """Put the names typed in the guest text helper on the sensor, as being at the house.
+    Returns how many more people that makes."""
+    eid = household.load()["guest_entity"]
+    if not eid:
+        return 0
+    d = await state(s, eid)
+    added = 0
+    for name in household.guest_names((d or {}).get("state")):
+        if attrs.get(name) not in household.home_values():
+            added += 1
+            attrs[name] = household.label_for(household.is_member(None, name))
+    return added
+
 async def update(s):
     global ENT
     ENT = refresh_entities_map()
@@ -537,6 +551,8 @@ async def update(s):
             val = household.label_for(household.is_member(eid, label))
         attrs[label] = val
         count += home
+
+    count += await add_guests(s, attrs)
 
     if opts.get("log_location_updates", True):
         logging.info(f"Updated {entity_id()} states: {attrs} (Home Count: {count})")
@@ -670,7 +686,7 @@ async def listen(s):
             eid = ev["data"].get("entity_id")
             watched = {e for e, _ in ENT.values()}
             sources = {(r.get("entity_id") or "").strip().lower() for r in CONV}
-            if eid in watched:
+            if eid in watched or (eid and eid == household.load()["guest_entity"]):
                 await safe_update(s)
             if eid in sources:
                 await safe_update_trackers(s)
@@ -1193,6 +1209,35 @@ async def handle_post_household(request):
     _spawn(sync_card_safe(request.app["session"], force=True))
     return web.json_response({"status": "ok"})
 
+async def handle_get_guests(request):
+    eid = household.load()["guest_entity"]
+    d = await state(request.app["session"], eid) if eid else None
+    text = (d or {}).get("state", "")
+    if text in ("unknown", "unavailable"):
+        text = ""
+    helpers = []
+    async with request.app["session"].get(f"{API}/states", headers=H) as r:
+        for st in (await r.json() if r.status == 200 else []):
+            if st.get("entity_id", "").startswith("input_text."):
+                helpers.append({"id": st["entity_id"],
+                                "name": (st.get("attributes") or {}).get("friendly_name", st["entity_id"])})
+    return web.json_response({"entity_id": eid, "text": text, "found": bool(d),
+                              "helpers": sorted(helpers, key=lambda x: x["name"].lower())})
+
+async def handle_post_guests(request):
+    """Write the typed names into the text helper; the sensor then picks them up."""
+    s = request.app["session"]
+    eid = household.load()["guest_entity"]
+    if not eid:
+        return web.json_response({"error": "Pick a text helper first."}, status=400)
+    text = str((await request.json()).get("text") or "").strip()
+    async with s.post(f"{API}/services/input_text/set_value", headers=H,
+                      json={"entity_id": eid, "value": text}) as r:
+        if r.status >= 400:
+            return web.json_response({"error": "Home Assistant refused that. The list may be longer than the helper allows."}, status=502)
+    await safe_update(s)
+    return web.json_response({"status": "ok"})
+
 async def handle_get_trackers(request):
     return web.json_response(load_trackers())
 
@@ -1466,6 +1511,8 @@ def add_routes(app):
     r.add_post('/api/hub/devices', handle_post_devices)
     r.add_get('/api/hub/household', handle_get_household)
     r.add_post('/api/hub/household', handle_post_household)
+    r.add_get('/api/hub/guests', handle_get_guests)
+    r.add_post('/api/hub/guests', handle_post_guests)
     r.add_get('/api/hub/trackers', handle_get_trackers)
     r.add_post('/api/hub/trackers', handle_post_trackers)
     r.add_get('/api/hub/card', handle_get_card)

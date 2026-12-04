@@ -36,7 +36,9 @@ def _label(value, fallback):
 def clean(c) -> dict:
     c = c if isinstance(c, dict) else {}
     members = c.get("members") if isinstance(c.get("members"), list) else []
-    return {"members": sorted({str(x).strip().lower() for x in members if str(x).strip()}),
+    entity = str(c.get("guest_entity") or "").strip().lower()
+    return {"guest_entity": entity if re.fullmatch(r"input_text\.[a-z0-9_]+", entity) else "",
+            "members": sorted({str(x).strip().lower() for x in members if str(x).strip()}),
             "home_label": _label(c.get("home_label"), DEFAULT_HOME),
             "guest_label": _label(c.get("guest_label"), DEFAULT_GUEST)}
 
@@ -79,6 +81,15 @@ def is_member(entity=None, name=None) -> bool:
 def label_for(everyone_is_member: bool) -> str:
     c = load()
     return c["home_label"] if everyone_is_member or not c["members"] else c["guest_label"]
+
+
+def guest_names(text) -> list:
+    """Names from a comma-separated list, as sensor attribute keys ("Mary Jane" -> "mary_jane")."""
+    if str(text or "").strip().lower() in ("", "unknown", "unavailable"):
+        return []
+    names = (re.sub(r"[\"'{}\\]", "", n).strip().lower() for n in str(text).split(","))
+    keys = ("_".join(n.split())[:40] for n in names)
+    return [k for k in dict.fromkeys(keys) if k and k not in ("icon", "friendly_name")]
 
 
 def home_values() -> list:

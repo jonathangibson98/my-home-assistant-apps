@@ -768,8 +768,8 @@ async function api(path,body){
   return j;
 }
 async function loadLoc(){
-  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household"].map(u=>api(u)));
-  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4]};
+  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests"].map(u=>api(u)));
+  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5]};
 }
 async function loadArr(){arr=await api("api/hub/arrivals")}
 async function init(){
@@ -884,12 +884,21 @@ function devicesV(){
     <div class="btns"><button class="b del" data-act="deld" data-i="${i}">Remove</button></div></div></div>`).join("")+
   `<button class="b add" data-act="adddev">Add a device</button>`;
 }
+/* ---------- Location: extra guests ---------- */
+function guestsV(){
+  const h=loc.household,g=loc.guests;
+  const opts=[["","Off"]].concat(g.helpers.map(x=>[x.id,x.name+" ("+x.id+")"]));
+  const box=h.guest_entity&&h.guest_entity===g.entity_id&&g.found
+    ?fld("Who else is here",inp("loc.guests.text",g.text,"text",'placeholder="Sam, Alex"'),"Separate names with commas. Clear the box and update when they leave.")+`<div class="btns"><button class="b" data-act="guests">Update guests</button></div>`
+    :`<div class="hint">${h.guest_entity?"Press Save to use this helper. If the box still does not appear, the helper was not found.":"Pick a text helper and press Save to type in guests."}</div>`;
+  return `<div class="card"><div class="bd" style="border:0"><b>Extra guests</b>${fld("Text helper",sel("loc.household.guest_entity",opts,h.guest_entity),"A Text helper (input_text) that holds the names. Make one under Settings, Devices & services, Helpers.")}${box}</div></div>`;
+}
 /* ---------- Location: household or guest ---------- */
 function householdV(){
   const h=loc.household,low=x=>(x||"").trim().toLowerCase(),mine=new Set(h.members);
   const used=new Set(loc.devices.map(d=>low(d.entity_id)));
   const free=ent.trackable.filter(t=>t.id.startsWith("person.")&&!used.has(t.id));
-  return `<p class="hint" style="margin:0 0 10px">Household members see the house as <b>${esc(h.home_label)}</b>. Everyone else sees <b>${esc(h.guest_label)}</b>. Nothing changes until at least one person is marked Household. People hidden on the Dashboard card stay hidden.</p>
+  return `<p class="hint" style="margin:0 0 10px">Household members see the house as <b>${esc(h.home_label)}</b>. Everyone else sees <b>${esc(h.guest_label)}</b>. Nothing changes until at least one person is marked Household. People hidden on the Dashboard card stay hidden.</p>`+guestsV()+`
   <div class="card"><div class="bd" style="border:0"><div class="row">${fld("Household sees",inp("loc.household.home_label",h.home_label))}${fld("Everyone else sees",inp("loc.household.guest_label",h.guest_label))}</div></div></div>`+
   loc.devices.filter(d=>low(d.entity_id)).map(d=>{const id=low(d.entity_id),on=mine.has(id);
     return `<div class="card"><div class="bd" style="border:0"><b>${esc(d.label||id)}</b><div class="hint">${esc(id)}</div>
@@ -1132,7 +1141,7 @@ const VIEWS={arr_places:arrPlacesV,arr_settings:arrSettingsV,arr_live:arrLiveV,b
 function setPath(path,val){
   const k=path.split("."),isLoc=k[0]==="loc",isArr=k[0]==="arr",ks=(isLoc||isArr)?k.slice(1):k;let o=isLoc?loc:isArr?arr:cfg;
   for(let i=0;i<ks.length-1;i++)o=o[ks[i]];
-  o[ks[ks.length-1]]=val;mark(isLoc?ks[0]:isArr?"arrivals":"alerts");
+  o[ks[ks.length-1]]=val;if(path==="loc.guests.text")return;mark(isLoc?ks[0]:isArr?"arrivals":"alerts");
   if(path.startsWith("loc.card"))cardSoon();
 }
 async function save(quiet){
@@ -1220,6 +1229,11 @@ document.addEventListener("click",async e=>{
   if(d.act==="usepic")choosePic(d.url);
   if(d.act==="uselink"){const v=($("#piclink").value||"").trim();if(!v){pic.msg="Paste a picture link first.";showPicker()}else choosePic(v)}
   if(d.act==="grp"){loc.card.rows[i].group=d.g;mark("card");render();cardSoon()}
+  if(d.act==="guests"){
+    try{await api("api/hub/guests",{text:loc.guests.text});loc.guests=await api("api/hub/guests");dirty.delete("guests");stat();render();toast("Guests updated")}
+    catch(err){toast("Failed: "+err.message)}
+    return;
+  }
   if(d.act==="hh"){const m=new Set(loc.household.members);d.on?m.add(d.eid):m.delete(d.eid);loc.household.members=[...m];mark("household");render()}
   if(d.act==="adddev"){loc.devices.push({label:"",entity_id:"",home_state:""});mark("devices");render()}
   if(d.act==="deld"&&confirm("Remove this device?")){loc.devices.splice(i,1);mark("devices");render()}
