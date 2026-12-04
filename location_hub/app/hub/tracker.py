@@ -945,6 +945,48 @@ def find_managed(cfg):
                     stack.append(c)
     return None
 
+def looks_like_ours(node, sensor):
+    """A copy of this card pasted in by hand: exactly the shape we generate, showing our sensor, nothing else."""
+    def stack(n):
+        return isinstance(n, dict) and n.get("type") == "vertical-stack" and isinstance(n.get("cards"), list) \
+            and set(n) <= {"type", "cards"}
+    def tile(c):
+        return isinstance(c, dict) and c.get("type") == "custom:mushroom-template-card" \
+            and "state_attr('" + sensor + "'," in str(c.get("secondary"))
+    def grid(g):
+        return isinstance(g, dict) and g.get("type") == "grid" and bool(g.get("cards")) and all(map(tile, g["cards"]))
+    if not stack(node):
+        return False
+    cards = list(node["cards"])
+    if cards and isinstance(cards[0], dict) and cards[0].get("card_type") == "separator":
+        cards = cards[1:]
+    guests = household.load()["guest_entity"]
+    if guests and len(cards) == 2 and isinstance(cards[1], dict) and cards[1].get("type") == "entities":
+        rows = cards[1].get("entities") or []
+        if [r.get("entity") if isinstance(r, dict) else r for r in rows] == [guests]:
+            cards = cards[:1]
+    return len(cards) == 1 and stack(cards[0]) and bool(cards[0]["cards"]) and all(map(grid, cards[0]["cards"]))
+
+def update_copies(node, obj, sensor):
+    """Bring every copy of the card under this node up to date. Returns (copies found, copies changed)."""
+    found = changed = 0
+    if isinstance(node, list):
+        slots = list(enumerate(node))
+    elif isinstance(node, dict):
+        slots = [(k, node[k]) for k in ("views", "sections", "cards", "card") if k in node]
+    else:
+        return 0, 0
+    for key, child in slots:
+        if isinstance(child, dict) and (child.get(MARK) or looks_like_ours(child, sensor)):
+            found += 1
+            if child != obj:
+                node[key] = json.loads(json.dumps(obj))
+                changed += 1
+        else:
+            f, c = update_copies(child, obj, sensor)
+            found, changed = found + f, changed + c
+    return found, changed
+
 def resolve_path(cfg, path):
     o = cfg.get("views")
     for k in path:
@@ -1023,37 +1065,55 @@ async def sync_card(s, force=False):
             msg["url_path"] = url
         await call(msg)
 
+    async def place(call, url):
+        """No copy on the chosen dashboard yet: put one where the user picked."""
+        now = await read(call, url)
+        if d["place"] == "replace":
+            parent = resolve_path(now, d["path"][:-1]) if len(d["path"]) > 1 else now.get("views")
+            idx = d["path"][-1]
+            if not isinstance(parent, list) or not isinstance(idx, int) or idx >= len(parent):
+                raise RuntimeError("The card you picked is not there any more. Pick it again.")
+            parent[idx] = obj
+        else:
+            box = resolve_path(now, d["path"])
+            if not isinstance(box, dict):
+                raise RuntimeError("The place you picked is not there any more. Pick it again.")
+            box.setdefault("cards", [])
+            if not isinstance(box["cards"], list):
+                raise RuntimeError("That place cannot hold cards. Pick a stack, a pop-up or a view.")
+            box["cards"].append(obj)
+        await write(call, url, now)
+
     async def work(call):
         url = d["target"] or None
-        now = await read(call, url)
-        found = find_managed(now)
-        if found:
-            lst, i = found
-            if lst[i] == obj:
-                out["changed"] = False
-            else:
-                lst[i] = obj
+        boards = await call({"type": "lovelace/dashboards/list"}) or []
+        urls = [None] + [b["url_path"] for b in boards
+                         if b.get("mode") == "storage" and b.get("url_path") and b["url_path"] != OLD_VIEW]
+        total, on_target, failed = 0, 0, []
+        out["changed"] = False
+        for u in urls:
+            try:
+                cfg = await read(call, u)
+            except RuntimeError:
+                continue   # automatic dashboards cannot be edited, and hold no card of ours
+            found, changed = update_copies(cfg, obj, entity_id())
+            total += found
+            if u == url:
+                on_target = found
+            if changed:
+                try:
+                    await write(call, u, cfg)
+                    out["changed"] = True
+                except RuntimeError as e:
+                    failed.append(f"{u or 'Overview'}: {e}")
+        if not on_target:
+            if d["path"]:
+                await place(call, url)
                 out["changed"] = True
-        else:
-            if not d["path"]:
-                raise RuntimeError("Pick where the card should go first.")
-            if d["place"] == "replace":
-                parent = resolve_path(now, d["path"][:-1]) if len(d["path"]) > 1 else now.get("views")
-                idx = d["path"][-1]
-                if not isinstance(parent, list) or not isinstance(idx, int) or idx >= len(parent):
-                    raise RuntimeError("The card you picked is not there any more. Pick it again.")
-                parent[idx] = obj
-            else:
-                box = resolve_path(now, d["path"])
-                if not isinstance(box, dict):
-                    raise RuntimeError("The place you picked is not there any more. Pick it again.")
-                box.setdefault("cards", [])
-                if not isinstance(box["cards"], list):
-                    raise RuntimeError("That place cannot hold cards. Pick a stack, a pop-up or a view.")
-                box["cards"].append(obj)
-            out["changed"] = True
-        if out["changed"]:
-            await write(call, url, now)
+            elif not total:
+                raise RuntimeError("No copy of the card was found. Pick where the card should go first.")
+        if failed:
+            raise RuntimeError("Could not update " + "; ".join(failed))
         out["url"] = "/" + (url or "lovelace")
         try:
             res = await call({"type": "lovelace/resources"}) or []
