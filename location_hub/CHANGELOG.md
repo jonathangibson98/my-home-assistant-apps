@@ -3,6 +3,7 @@
 ## 3.14.0 - 2026-12-04
 
 - The dashboard card now has a **Who else is here** box at the bottom when an Extra guests text helper is picked.
+- Keeping the card up to date now updates **every copy on every dashboard** you can edit, including ones you pasted in by hand. Picking a place is only needed when there is no copy yet.
 
 ## 3.13.0 - 2026-12-03
 

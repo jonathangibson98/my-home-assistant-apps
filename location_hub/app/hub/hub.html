@@ -978,7 +978,7 @@ function pathKey(p){return JSON.stringify(p||[])}
 function dashV(){
   const d=loc.card.dash||(loc.card.dash={auto:false,target:"",path:[],place:"inside"});
   const on=!!d.auto;
-  let h=`<div class="card"><div class="hd" style="cursor:default"><b>Keep the card up to date in my dashboard<small>The add-on puts the card into a card you choose, like your pop-up, and updates it whenever people, pictures or titles change. No copying and pasting.</small></b>${sw("loc.card.dash.auto",on)}</div>`;
+  let h=`<div class="card"><div class="hd" style="cursor:default"><b>Keep the card up to date in my dashboard<small>Updates every copy of this card on all your dashboards whenever people, pictures or titles change. You can also have it put one into a card you choose, like your pop-up.</small></b>${sw("loc.card.dash.auto",on)}</div>`;
   if(on){
     const L=dashList||[{url:"",title:"Overview (default)"}];
     if(!dashList&&!dashAsked){dashAsked=true;loadDashList()}
