@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.14.0 - 2026-12-04
+
+- The dashboard card now has a **Who else is here** box at the bottom when an Extra guests text helper is picked.
+
 ## 3.13.0 - 2026-12-03
 
 - **Extra guests** (Location, Household tab): pick a Text helper, then type who else is at the house, separated by commas.

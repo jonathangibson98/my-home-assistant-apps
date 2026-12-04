@@ -694,6 +694,7 @@ async def listen(s):
 # ---------------- Dashboard card generator ----------------
 CARD_SEED = {}  # e.g. {"alex": ("household", "person.alex")}
 CARD_GROUPS = ("household", "friends", "hidden")
+GUEST_BOX_NAME = "Who else is here"
 
 def card_key(label):
     return label.strip().lower().replace(" ", "_")
@@ -847,6 +848,10 @@ def build_card_yaml(card=None):
         out += ["  - type: custom:bubble-card", "    card_type: separator",
                 "    sub_button:", "      main: []", "      bottom: []"]
     out += ["  - type: vertical-stack", "    cards:"] + grids
+    guests = household.load()["guest_entity"]
+    if guests:
+        out += ["  - type: entities", "    entities:", "      - entity: " + guests,
+                "        name: " + _yq(GUEST_BOX_NAME)]
     return "\n".join(out) + "\n"
 
 # ---------------- Dashboard card, kept up to date in Home Assistant ----------------
@@ -896,6 +901,9 @@ def card_object(card=None):
     if card["separator"]:
         cards.append({"type": "custom:bubble-card", "card_type": "separator", "sub_button": {"main": [], "bottom": []}})
     cards.append({"type": "vertical-stack", "cards": grids})
+    guests = household.load()["guest_entity"]
+    if guests:
+        cards.append({"type": "entities", "entities": [{"entity": guests, "name": GUEST_BOX_NAME}]})
     return {"type": "vertical-stack", "cards": cards}
 
 async def with_ws(s, fn):
