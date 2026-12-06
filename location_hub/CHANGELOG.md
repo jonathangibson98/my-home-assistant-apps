@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.16.1 - 2026-12-05
+
+- **Guessed places is now organized by person.** Each person has one card holding all of their guessed times, with **Add a time for <name>** at the bottom, so a person with several times stays in one tidy section.
+  - **Add a person** picks someone from your Devices who has no card yet, and **Remove <name>** clears all of that person's times at once.
+  - Nothing you already saved changes.
+
 ## 3.16.0 - 2026-12-05
 
 - **Guessed places** (Location, new tab): for someone whose location you can't see, say where they usually are at a given time (for example Work, Monday to Friday, 8:00 to 17:00).
