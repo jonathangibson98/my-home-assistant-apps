@@ -183,11 +183,12 @@ def load_cfg():
 
 def dest_name(c, d, from_ids):
     """What the destination is called for these travellers: Home for household, Our House for guests."""
-    if d.get("is_person") or d.get("target") != "zone.home" or not household.enabled():
+    target = str(d.get("target") or "")
+    if d.get("is_person") or not target.startswith("zone.") or (target == "zone.home" and not household.enabled()):
         return d["name"]
     people = {p["id"]: p for p in c["people"]}
     rows = [people[i] for i in from_ids if i in people]
-    return household.label_for(bool(rows) and all(household.is_member(p["entity"], p["name"]) for p in rows))
+    return household.place_label(target, d["name"], bool(rows) and all(household.is_member(p["entity"], p["name"]) for p in rows))
 
 
 def refresh_names():

@@ -241,6 +241,10 @@ class App:
                 f"They are guests, not people who live there: call the house {name}, never their home."
                 if guests else f"They live there: call it {name}.")
             plc = dict(plc, name=name, title=title, extra=extra)
+        elif str(plc.get("zone") or "").startswith("zone.") and household.load()["places"]:
+            ids = arr or self.who_ids(plc)
+            home = bool(ids) and all(household.is_member(e, self.name_of(e)) for e in ids)
+            plc = dict(plc, name=household.place_label(plc["zone"], plc["name"], home))
         text, fell_back = await self.generate(plc, who, present)
         title = fmt(plc.get("title") or "{who} arrived at {place}", who, plc["name"], present)
         if send:

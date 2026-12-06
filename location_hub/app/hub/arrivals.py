@@ -174,10 +174,10 @@ class App:
 
     def place_for(self, zone: str, ids: list) -> str:
         """The place name as these people would say it."""
-        if zone != "zone.home" or not ids or not household.enabled():
+        if not ids or (zone == "zone.home" and not household.enabled()):
             return self.zname(zone)
         rows = {p["id"]: p for p in self.people()}
-        return household.label_for(all(
+        return household.place_label(zone, self.zname(zone), all(
             household.is_member(rows.get(i, {}).get("entity_id"), self.label(i)) for i in ids))
 
     def place_cfg(self, zone: str):
