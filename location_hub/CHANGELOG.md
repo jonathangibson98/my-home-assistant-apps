@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.16.3 - 2026-12-06
+
+- **Guessed places: each person is now a dropdown.** Tap a person's name to open or close their times. Everyone starts collapsed, with the number of times shown under the name. Adding a time or a person opens their card for you.
+
 ## 3.16.2 - 2026-12-06
 
 - **Guessed places now has its own tile** in the Location section of the home page, next to Household, so it is no longer only reachable from inside the Location pages.
