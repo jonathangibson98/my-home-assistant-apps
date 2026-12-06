@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.16.2 - 2026-12-06
+
+- **Guessed places now has its own tile** in the Location section of the home page, next to Household, so it is no longer only reachable from inside the Location pages.
+- The Household tile now mentions guests and place names.
+
 ## 3.16.1 - 2026-12-05
 
 - **Guessed places is now organized by person.** Each person has one card holding all of their guessed times, with **Add a time for <name>** at the bottom, so a person with several times stays in one tidy section.
