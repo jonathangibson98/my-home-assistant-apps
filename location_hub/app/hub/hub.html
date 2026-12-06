@@ -768,8 +768,9 @@ async function api(path,body){
   return j;
 }
 async function loadLoc(){
-  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests"].map(u=>api(u)));
-  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5]};
+  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests","api/hub/zones"].map(u=>api(u)));
+  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5],zones:r[6]};
+  loc.household.pl=Object.entries(loc.household.places||{}).map(([zone,v])=>({zone,household:v.household||"",guest:v.guest||""}));
 }
 async function loadArr(){arr=await api("api/hub/arrivals")}
 async function init(){
@@ -893,13 +894,24 @@ function guestsV(){
     :`<div class="hint">${h.guest_entity?"Press Save to use this helper. If the box still does not appear, the helper was not found.":"Pick a text helper and press Save to type in guests."}</div>`;
   return `<div class="card"><div class="bd" style="border:0"><b>Extra guests</b>${fld("Text helper",sel("loc.household.guest_entity",opts,h.guest_entity),"A Text helper (input_text) that holds the names. Make one under Settings, Devices & services, Helpers.")}${box}</div></div>`;
 }
+/* ---------- Location: names for other places ---------- */
+function placesNamesV(){
+  const h=loc.household,pl=h.pl,zn=id=>(loc.zones.find(z=>z.id===id)||{name:id}).name,left=loc.zones.filter(z=>!pl.some(p=>p.zone===z.id));
+  return `<div class="card"><div class="bd" style="border:0"><b>Names for other places</b>
+    <div class="hint">Optional. Give a place a different name for the household and for everyone else, for example Work for you and Jon's work for others. Leave a box empty to keep the place's own name. The "everyone else" names start working once someone is marked Household below. The house is set above.</div>
+    ${pl.map((p,i)=>`<div style="margin-top:12px"><b>${esc(zn(p.zone))}</b><div class="hint">${esc(p.zone)}</div>
+      <div class="row">${fld("Household sees",inp(`loc.household.pl.${i}.household`,p.household,"text",`placeholder="${esc(zn(p.zone))}"`))}${fld("Everyone else sees",inp(`loc.household.pl.${i}.guest`,p.guest,"text",`placeholder="${esc(zn(p.zone))}"`))}</div>
+      <div class="btns"><button class="b del" data-act="delpl" data-i="${i}">Remove</button></div></div>`).join("")}
+    ${left.length?fld("Add a place",`<select data-act="pladd"><option value="">Pick a place…</option>${left.map(z=>`<option value="${esc(z.id)}">${esc(z.name)}</option>`).join("")}</select>`,"Any zone from Home Assistant. New zones show up here as soon as you add them."):`<div class="hint" style="margin-top:10px">${loc.zones.length?"Every zone has a name set.":"No other zones yet. Add one in Home Assistant (or with Zone Creator) and it shows up here."}</div>`}
+  </div></div>`;
+}
 /* ---------- Location: household or guest ---------- */
 function householdV(){
   const h=loc.household,low=x=>(x||"").trim().toLowerCase(),mine=new Set(h.members);
   const used=new Set(loc.devices.map(d=>low(d.entity_id)));
   const free=ent.trackable.filter(t=>t.id.startsWith("person.")&&!used.has(t.id));
   return `<p class="hint" style="margin:0 0 10px">Household members see the house as <b>${esc(h.home_label)}</b>. Everyone else sees <b>${esc(h.guest_label)}</b>. Nothing changes until at least one person is marked Household. People hidden on the Dashboard card stay hidden.</p>`+guestsV()+`
-  <div class="card"><div class="bd" style="border:0"><div class="row">${fld("Household sees",inp("loc.household.home_label",h.home_label))}${fld("Everyone else sees",inp("loc.household.guest_label",h.guest_label))}</div></div></div>`+
+  <div class="card"><div class="bd" style="border:0"><b>Your house</b><div class="row">${fld("Household sees",inp("loc.household.home_label",h.home_label))}${fld("Everyone else sees",inp("loc.household.guest_label",h.guest_label))}</div></div></div>`+placesNamesV()+
   loc.devices.filter(d=>low(d.entity_id)).map(d=>{const id=low(d.entity_id),on=mine.has(id);
     return `<div class="card"><div class="bd" style="border:0"><b>${esc(d.label||id)}</b><div class="hint">${esc(id)}</div>
     <div class="btns"><button class="b" data-act="hh" data-eid="${esc(id)}" data-on="1">${on?"✓ ":""}Household</button><button class="b" data-act="hh" data-eid="${esc(id)}" data-on="">${on?"":"✓ "}Other / guest</button></div></div></div>`}).join("")+
@@ -1149,7 +1161,7 @@ async function save(quiet){
   try{
     if(had.has("alerts"))await api("api/hub/config",cfg);
     if(had.has("devices"))await api("api/hub/devices",{entities:loc.devices.filter(d=>(d.label||"").trim()&&(d.entity_id||"").trim()).map(d=>({label:d.label.trim(),entity_id:d.entity_id.trim(),home_state:(d.home_state||"").trim()}))});
-    if(had.has("household"))await api("api/hub/household",loc.household);
+    if(had.has("household")){const h=loc.household;h.places=Object.fromEntries(h.pl.filter(p=>(p.household||"").trim()||(p.guest||"").trim()).map(p=>[p.zone,{household:p.household||"",guest:p.guest||""}]));await api("api/hub/household",h)}
     if(had.has("settings"))await api("api/hub/settings",{name:(loc.settings.name||"").trim(),entity_id:(loc.settings.entity_id||"").trim()});
     if(had.has("trackers"))await api("api/hub/trackers",{trackers:loc.trackers});
     if(had.has("card")){const r=await api("api/hub/card",loc.card);if(r&&r.sync)loc.card.sync=r.sync}
@@ -1162,6 +1174,7 @@ async function save(quiet){
 
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset.act==="dashpick"){loc.card.dash.target=t.value;loc.card.dash.path=[];mark("card");tg.list=null;tg.url=null;render()}
+  if(t.dataset.act==="pladd"&&t.value){loc.household.pl.push({zone:t.value,household:"",guest:""});mark("household");render()}
   if(t.dataset.act==="hhadd"&&t.value){const p=ent.trackable.find(x=>x.id===t.value);loc.devices.push({label:p?p.name:t.value.split(".")[1],entity_id:t.value,home_state:""});mark("devices");render()}
   if(t.dataset.act==="dashwhere"){loc.card.dash.path=t.value?JSON.parse(t.value):[];mark("card")}
 });
@@ -1235,6 +1248,7 @@ document.addEventListener("click",async e=>{
     return;
   }
   if(d.act==="hh"){const m=new Set(loc.household.members);d.on?m.add(d.eid):m.delete(d.eid);loc.household.members=[...m];mark("household");render()}
+  if(d.act==="delpl"){loc.household.pl.splice(i,1);mark("household");render()}
   if(d.act==="adddev"){loc.devices.push({label:"",entity_id:"",home_state:""});mark("devices");render()}
   if(d.act==="deld"&&confirm("Remove this device?")){loc.devices.splice(i,1);mark("devices");render()}
   if(d.act==="addtrk"){loc.trackers.push({id:"",label:"",entity_id:"",home_state:"",toggle:false,tracker_id:""});mark("trackers");render()}

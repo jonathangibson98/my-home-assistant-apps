@@ -1,7 +1,9 @@
 """Who is household and who is a guest.
 
 Household members see their house called "Home"; everyone else sees it called "Our House" (both
-words can be changed). Until somebody is marked as household, nothing changes anywhere.
+words can be changed). Any other zone can be given its own optional names the same way (for example
+"Work" for the household and "Jon's work" for everyone else). Until somebody is marked as household,
+house names do not change anywhere.
 """
 from __future__ import annotations
 
@@ -33,11 +35,26 @@ def _label(value, fallback):
     return text or fallback
 
 
+def _place(value) -> str:
+    # Place names are not written into dashboard templates, so an apostrophe (Jon's work) is fine.
+    return re.sub(r"[\"{}\\]", "", str(value or "")).strip()[:40]
+
+
 def clean(c) -> dict:
     c = c if isinstance(c, dict) else {}
     members = c.get("members") if isinstance(c.get("members"), list) else []
     entity = str(c.get("guest_entity") or "").strip().lower()
-    return {"guest_entity": entity if re.fullmatch(r"input_text\.[a-z0-9_]+", entity) else "",
+    places = {}
+    raw = c.get("places") if isinstance(c.get("places"), dict) else {}
+    for zone, v in raw.items():
+        zone = str(zone).strip().lower()
+        if not re.fullmatch(r"zone\.[a-z0-9_]+", zone) or zone == "zone.home" or not isinstance(v, dict):
+            continue
+        h, g = _place(v.get("household")), _place(v.get("guest"))
+        if h or g:
+            places[zone] = {"household": h, "guest": g}
+    return {"places": places,
+            "guest_entity": entity if re.fullmatch(r"input_text\.[a-z0-9_]+", entity) else "",
             "members": sorted({str(x).strip().lower() for x in members if str(x).strip()}),
             "home_label": _label(c.get("home_label"), DEFAULT_HOME),
             "guest_label": _label(c.get("guest_label"), DEFAULT_GUEST)}
@@ -98,3 +115,16 @@ def home_values() -> list:
         return [DEFAULT_HOME]
     c = load()
     return list(dict.fromkeys([c["home_label"], c["guest_label"]]))
+
+
+def place_label(zone, default, is_member) -> str:
+    """What a place is called for this person. The house follows the Home / Our House words; any other
+    zone uses the names set for it, and keeps its own name where none is set."""
+    if zone == "zone.home":
+        return label_for(is_member) if enabled() else default
+    c = load()
+    p = c["places"].get(str(zone or "").lower())
+    if not p:
+        return default
+    # Until somebody is marked Household, everyone counts as household.
+    return (p["household"] if is_member or not c["members"] else p["guest"]) or default

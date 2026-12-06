@@ -527,6 +527,27 @@ async def resolve(s, eid, home_state, label=None):
         return "Away", False
     return st, False
 
+_zone_cache = {"at": 0.0, "by_name": {}}
+
+async def zone_id_for(s, text):
+    """The zone entity whose name (or id) is `text`, or None. Zones are looked up at most every 30 s."""
+    now = time.time()
+    if now - _zone_cache["at"] > 30:
+        by = {}
+        try:
+            async with s.get(f"{API}/states", headers=H) as r:
+                for st in (await r.json() if r.status == 200 else []):
+                    eid = st.get("entity_id", "")
+                    if eid.startswith("zone."):
+                        by[eid.split(".", 1)[1]] = eid
+                        by[str((st.get("attributes") or {}).get("friendly_name") or "").strip().lower()] = eid
+        except Exception as e:  # noqa: BLE001
+            logging.error(f"Zone lookup failed: {e}")
+        by.pop("", None)
+        _zone_cache.update(at=now, by_name=by)
+    t = str(text or "").strip().lower()
+    return _zone_cache["by_name"].get(t) or _zone_cache["by_name"].get(re.sub(r"[^a-z0-9]+", "_", t).strip("_"))
+
 async def add_guests(s, attrs):
     """Put the names typed in the guest text helper on the sensor, as being at the house.
     Returns how many more people that makes."""
@@ -549,6 +570,10 @@ async def update(s):
         val, home = await resolve(s, eid, home_state, label)
         if home:
             val = household.label_for(household.is_member(eid, label))
+        elif household.load()["places"] and isinstance(val, str):
+            zid = await zone_id_for(s, val)
+            if zid:
+                val = household.place_label(zid, val, household.is_member(eid, label))
         attrs[label] = val
         count += home
 
@@ -1271,11 +1296,22 @@ async def handle_get_household(request):
 async def handle_post_household(request):
     from . import travel  # imported late, like everywhere else: it reads its data files at import time
     household.save(await request.json())
+    _zone_cache["at"] = 0.0
     logging.info("Updated household list via Web UI")
     await safe_update_all(request.app["session"])
     travel.refresh_names()
     _spawn(sync_card_safe(request.app["session"], force=True))
     return web.json_response({"status": "ok"})
+
+async def handle_get_zones(request):
+    """Every zone, for the place names in the Household tab (the house itself is set above them)."""
+    zones = []
+    async with request.app["session"].get(f"{API}/states", headers=H) as r:
+        for st in (await r.json() if r.status == 200 else []):
+            eid = st.get("entity_id", "")
+            if eid.startswith("zone.") and eid != "zone.home":
+                zones.append({"id": eid, "name": (st.get("attributes") or {}).get("friendly_name") or eid})
+    return web.json_response(sorted(zones, key=lambda z: z["name"].lower()))
 
 async def handle_get_guests(request):
     eid = household.load()["guest_entity"]
@@ -1579,6 +1615,7 @@ def add_routes(app):
     r.add_post('/api/hub/devices', handle_post_devices)
     r.add_get('/api/hub/household', handle_get_household)
     r.add_post('/api/hub/household', handle_post_household)
+    r.add_get('/api/hub/zones', handle_get_zones)
     r.add_get('/api/hub/guests', handle_get_guests)
     r.add_post('/api/hub/guests', handle_post_guests)
     r.add_get('/api/hub/trackers', handle_get_trackers)

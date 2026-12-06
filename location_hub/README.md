@@ -4,6 +4,7 @@ Everyone's location sensor for Home Assistant, clickable switches, device tracke
 
 **Location**
 - Household tab: mark who lives there and who is a guest. Household sees `Home`, everyone else sees `Our House`
+- Names for other places: give any zone its own optional name for the household and for everyone else (for example Work and Jon's work)
 - One sensor with everyone's `Home` / `City, State` / zone name (or the place name once someone has stayed put for a set time), and a count of who is home. **You choose its name and entity ID** in the Configuration tab (or on the Location page) and Home Assistant follows when you change it
 - Switches: tap `input_boolean` / `switch` entities to flip them
 - Sensors to Device Trackers: turn any sensor into a real `device_tracker`

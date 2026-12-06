@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.15.0 - 2026-12-05
+
+- **Names for other places** (Location, Household tab): pick any Home Assistant zone and, if you want, give it one name for the household and another for everyone else (for example Work and Jon's work).
+  - Both boxes are optional. Leave one empty and that group keeps the zone's own name.
+  - Used by the Location sensor, arrival alerts and Travel Times, the same as Home / Our House.
+  - Your house keeps its own two words at the top. Entity IDs and arrival states stay the same, and nothing changes until you add a name.
+
 ## 3.14.0 - 2026-12-04
 
 - The dashboard card now has a **Who else is here** box at the bottom when an Extra guests text helper is picked.
