@@ -1,0 +1,64 @@
+name: Dependabot auto-merge
+
+# Merges a Dependabot update by itself once every other check on it has passed.
+# Major version bumps are left for you to look at. If any check fails, nothing is merged.
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+jobs:
+  automerge:
+    name: Auto-merge Dependabot PRs
+    runs-on: ubuntu-latest
+    if: github.actor == 'dependabot[bot]'
+    timeout-minutes: 45
+    steps:
+      - name: Read Dependabot info
+        id: meta
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Wait for the other checks, then merge (patch and minor only)
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          # The check that only passes when everything else did ("Validate result"), if this repo has one.
+          FINAL_CHECK: "Validate result"
+        run: |
+          sleep 90
+          stable=0
+          for _ in $(seq 1 80); do
+            checks=$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.name != "Auto-merge Dependabot PRs") | {n: .name, s: .status, c: .conclusion}]')
+            total=$(jq length <<<"$checks")
+            pending=$(jq '[.[] | select(.s != "completed")] | length' <<<"$checks")
+            bad=$(jq '[.[] | select(.s == "completed" and (.c | IN("success", "skipped", "neutral") | not))] | length' <<<"$checks")
+            final=1
+            if [ -n "$FINAL_CHECK" ]; then
+              final=$(jq --arg n "$FINAL_CHECK" '[.[] | select(.n == $n and .s == "completed" and .c == "success")] | length' <<<"$checks")
+            fi
+            if [ "$bad" != 0 ]; then
+              echo "A check failed, so this PR is left for you to look at."
+              exit 0
+            fi
+            # Everything finished, and the same on two looks in a row (matrix jobs appear a little late).
+            if [ "$total" != 0 ] && [ "$pending" = 0 ] && [ "$final" != 0 ]; then
+              stable=$((stable + 1))
+              if [ "$stable" -ge 2 ]; then
+                gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash
+                exit 0
+              fi
+            else
+              stable=0
+            fi
+            sleep 30
+          done
+          echo "The checks did not finish in time, so this PR is left for you."

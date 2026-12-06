@@ -19,3 +19,8 @@ updates:
       - "/*"
     schedule:
       interval: weekly
+    ignore:
+      # Stay on the Python version the add-ons are built and tested with: a newer one can
+      # break installing their packages. Patch releases still arrive with each image rebuild.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
