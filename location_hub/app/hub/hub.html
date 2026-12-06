@@ -906,10 +906,11 @@ function guessV(){
     <div class="btns"><button class="b del" data-act="delg" data-i="${i}">Remove this time</button></div></div>`;
   const left=people.filter(p=>!order.includes(p[0]));
   return `<p class="hint" style="margin:0 0 10px">For someone whose location you can't see: say where they usually are at a time, and the Location sensor shows that place while they are away then. Each person has one card with all of their times. Times follow Home Assistant's time zone. The first matching time wins.</p>`+
-  order.map(pid=>{const mine=R.map((r,i)=>[r,i]).filter(([r])=>r.person===pid);
-    return `<div class="card"><div class="bd" style="border:0"><b>${esc(nm(pid))}</b> <span class="hint">${mine.length} time${mine.length===1?"":"s"}</span><div class="hint">${esc(pid)}</div>
+  order.map(pid=>{const mine=R.map((r,i)=>[r,i]).filter(([r])=>r.person===pid),o=open.has("g:"+pid);
+    return `<div class="card"><div class="hd" data-tog="g:${esc(pid)}"><b>${esc(nm(pid))}<small>${mine.length} time${mine.length===1?"":"s"} · ${esc(pid)}</small></b><span class="hint">${o?"▲":"▼"}</span></div>
+    ${o?`<div class="bd" style="border:0;padding-top:0">
     ${mine.map(([r,i])=>row(r,i)).join("")}
-    <div class="btns"><button class="b add" data-act="addg" data-p="${esc(pid)}">Add a time for ${esc(nm(pid))}</button><button class="b del" data-act="delgp" data-p="${esc(pid)}">Remove ${esc(nm(pid))}</button></div></div></div>`}).join("")+
+    <div class="btns"><button class="b add" data-act="addg" data-p="${esc(pid)}">Add a time for ${esc(nm(pid))}</button><button class="b del" data-act="delgp" data-p="${esc(pid)}">Remove ${esc(nm(pid))}</button></div></div>`:""}</div>`}).join("")+
   (left.length?`<div class="card"><div class="bd" style="border:0">${fld("Add a person",`<select data-act="gperson"><option value="">Pick a person…</option>${left.map(p=>`<option value="${esc(p[0])}">${esc(p[1])}</option>`).join("")}</select>`,"People come from the Devices tab.")}</div></div>`
     :(people.length?"":`<div class="hint">Add a person on the Devices tab first.</div>`));
 }
@@ -1194,7 +1195,7 @@ async function save(quiet){
 
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset.act==="dashpick"){loc.card.dash.target=t.value;loc.card.dash.path=[];mark("card");tg.list=null;tg.url=null;render()}
-  if(t.dataset.act==="gperson"&&t.value){loc.guess.rules.push({person:t.value,days:[0,1,2,3,4,5,6],from:"08:00",to:"17:00",place:"",only_unknown:true});mark("guess");render()}
+  if(t.dataset.act==="gperson"&&t.value){loc.guess.rules.push({person:t.value,days:[0,1,2,3,4,5,6],from:"08:00",to:"17:00",place:"",only_unknown:true});open.add("g:"+t.value);mark("guess");render()}
   if(t.dataset.act==="pladd"&&t.value){loc.household.pl.push({zone:t.value,household:"",guest:""});mark("household");render()}
   if(t.dataset.act==="hhadd"&&t.value){const p=ent.trackable.find(x=>x.id===t.value);loc.devices.push({label:p?p.name:t.value.split(".")[1],entity_id:t.value,home_state:""});mark("devices");render()}
   if(t.dataset.act==="dashwhere"){loc.card.dash.path=t.value?JSON.parse(t.value):[];mark("card")}
@@ -1269,7 +1270,7 @@ document.addEventListener("click",async e=>{
     return;
   }
   if(d.act==="hh"){const m=new Set(loc.household.members);d.on?m.add(d.eid):m.delete(d.eid);loc.household.members=[...m];mark("household");render()}
-  if(d.act==="addg"){loc.guess.rules.push({person:d.p,days:[0,1,2,3,4,5,6],from:"08:00",to:"17:00",place:"",only_unknown:true});mark("guess");render()}
+  if(d.act==="addg"){loc.guess.rules.push({person:d.p,days:[0,1,2,3,4,5,6],from:"08:00",to:"17:00",place:"",only_unknown:true});open.add("g:"+d.p);mark("guess");render()}
   if(d.act==="delgp"&&confirm("Remove all of this person's guessed times?")){loc.guess.rules=loc.guess.rules.filter(r=>r.person!==d.p);mark("guess");render()}
   if(d.act==="delg"&&confirm("Remove this guess?")){loc.guess.rules.splice(i,1);mark("guess");render()}
   if(d.act==="gday"){const r=loc.guess.rules[i],n=+d.d;r.days=r.days.includes(n)?r.days.filter(x=>x!==n):[...r.days,n].sort();mark("guess");render()}
