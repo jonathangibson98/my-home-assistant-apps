@@ -742,7 +742,7 @@ window.__hbAddon = "location_hub";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
-const SECS={loc:["Location",[["switches","Switches"],["devices","Devices"],["household","Household"],["trackers","Sensor trackers"],["card","Dashboard card"]]],
+const SECS={loc:["Location",[["switches","Switches"],["devices","Devices"],["household","Household"],["guess","Guessed places"],["trackers","Sensor trackers"],["card","Dashboard card"]]],
  alerts:["Alerts",[["places","Places"],["people","People & sensors"],["notify","Notifications"],["log","Activity"]]],
  arrivals:["Arrivals",[["arr_places","Places"],["arr_settings","Settings"],["arr_live","Live"]]],
  backup:["Backup",[["backup","Backup & restore"]]]};
@@ -768,8 +768,8 @@ async function api(path,body){
   return j;
 }
 async function loadLoc(){
-  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests","api/hub/zones"].map(u=>api(u)));
-  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5],zones:r[6]};
+  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests","api/hub/zones","api/hub/guess"].map(u=>api(u)));
+  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5],zones:r[6],guess:r[7]};
   loc.household.pl=Object.entries(loc.household.places||{}).map(([zone,v])=>({zone,household:v.household||"",guest:v.guest||""}));
 }
 async function loadArr(){arr=await api("api/hub/arrivals")}
@@ -893,6 +893,19 @@ function guestsV(){
     ?fld("Who else is here",inp("loc.guests.text",g.text,"text",'placeholder="Sam, Alex"'),"Separate names with commas. Clear the box and update when they leave.")+`<div class="btns"><button class="b" data-act="guests">Update guests</button></div>`
     :`<div class="hint">${h.guest_entity?"Press Save to use this helper. If the box still does not appear, the helper was not found.":"Pick a text helper and press Save to type in guests."}</div>`;
   return `<div class="card"><div class="bd" style="border:0"><b>Extra guests</b>${fld("Text helper",sel("loc.household.guest_entity",opts,h.guest_entity),"A Text helper (input_text) that holds the names. Make one under Settings, Devices & services, Helpers.")}${box}</div></div>`;
+}
+/* ---------- Location: guessed places by time ---------- */
+function guessV(){
+  const people=loc.devices.filter(d=>(d.entity_id||"").trim()).map(d=>[d.entity_id.trim().toLowerCase(),d.label||d.entity_id]);
+  return `<p class="hint" style="margin:0 0 10px">For someone whose location you can't see: say where they usually are at a time, and the Location sensor shows that place while they are away then. Times follow Home Assistant's time zone. The first matching row wins.</p>`+
+  loc.guess.rules.map((r,i)=>`<div class="card"><div class="bd" style="border:0">
+    ${fld("Person",sel(`loc.guess.rules.${i}.person`,[["","Pick a person…"]].concat(people),r.person))}
+    <div class="btns">${DAYS.map((n,d)=>`<button class="b" data-act="gday" data-i="${i}" data-d="${d}">${r.days.includes(d)?"✓ ":""}${n}</button>`).join("")}</div>
+    <div class="row">${fld("From",inp(`loc.guess.rules.${i}.from`,r.from,"time"))}${fld("Until",inp(`loc.guess.rules.${i}.to`,r.to,"time"))}</div>
+    ${fld("Guess they are at",inp(`loc.guess.rules.${i}.place`,r.place,"text",'placeholder="Work"'),"The text the sensor shows, for example Work or School.")}
+    <div class="hd" style="padding:12px 0 0;cursor:default"><b>Only when there is no location<small>On: used only when they show as Away or unknown. Off: used any time they are away from home, even if a town is known.</small></b>${sw(`loc.guess.rules.${i}.only_unknown`,r.only_unknown)}</div>
+    <div class="btns"><button class="b del" data-act="delg" data-i="${i}">Remove</button></div></div></div>`).join("")+
+  `<button class="b add" data-act="addg">Add a guess</button>`;
 }
 /* ---------- Location: names for other places ---------- */
 function placesNamesV(){
@@ -1147,7 +1160,7 @@ async function loadArrLive(){
     $("#arrlog").innerHTML=d.log.length?d.log.map(e=>`<div class="ev"><b>${esc(e.place)}</b> <span class="k-${e.kind==="arrival"?"sent":"skipped"}">${esc(e.kind)}</span> <small>${esc(e.t)}</small><br>${esc(e.msg)}</div>`).join(""):`<div class="ev">Nothing yet. Arrivals show up here.</div>`;
   }catch(e){const b=$("#arrbox");if(b)b.innerHTML=`<div class="card"><div class="ev">Could not load: ${esc(e.message)}</div></div>`}
 }
-const VIEWS={arr_places:arrPlacesV,arr_settings:arrSettingsV,arr_live:arrLiveV,backup:backupV,switches:switchesV,devices:devicesV,household:householdV,trackers:trackersV,card:cardV,places:placesV,people:peopleV,notify:notifyV,log:logV};
+const VIEWS={arr_places:arrPlacesV,arr_settings:arrSettingsV,arr_live:arrLiveV,backup:backupV,switches:switchesV,devices:devicesV,household:householdV,guess:guessV,trackers:trackersV,card:cardV,places:placesV,people:peopleV,notify:notifyV,log:logV};
 
 
 function setPath(path,val){
@@ -1161,6 +1174,7 @@ async function save(quiet){
   try{
     if(had.has("alerts"))await api("api/hub/config",cfg);
     if(had.has("devices"))await api("api/hub/devices",{entities:loc.devices.filter(d=>(d.label||"").trim()&&(d.entity_id||"").trim()).map(d=>({label:d.label.trim(),entity_id:d.entity_id.trim(),home_state:(d.home_state||"").trim()}))});
+    if(had.has("guess"))await api("api/hub/guess",loc.guess);
     if(had.has("household")){const h=loc.household;h.places=Object.fromEntries(h.pl.filter(p=>(p.household||"").trim()||(p.guest||"").trim()).map(p=>[p.zone,{household:p.household||"",guest:p.guest||""}]));await api("api/hub/household",h)}
     if(had.has("settings"))await api("api/hub/settings",{name:(loc.settings.name||"").trim(),entity_id:(loc.settings.entity_id||"").trim()});
     if(had.has("trackers"))await api("api/hub/trackers",{trackers:loc.trackers});
@@ -1248,6 +1262,9 @@ document.addEventListener("click",async e=>{
     return;
   }
   if(d.act==="hh"){const m=new Set(loc.household.members);d.on?m.add(d.eid):m.delete(d.eid);loc.household.members=[...m];mark("household");render()}
+  if(d.act==="addg"){loc.guess.rules.push({person:"",days:[0,1,2,3,4,5,6],from:"08:00",to:"17:00",place:"",only_unknown:true});mark("guess");render()}
+  if(d.act==="delg"&&confirm("Remove this guess?")){loc.guess.rules.splice(i,1);mark("guess");render()}
+  if(d.act==="gday"){const r=loc.guess.rules[i],n=+d.d;r.days=r.days.includes(n)?r.days.filter(x=>x!==n):[...r.days,n].sort();mark("guess");render()}
   if(d.act==="delpl"){loc.household.pl.splice(i,1);mark("household");render()}
   if(d.act==="adddev"){loc.devices.push({label:"",entity_id:"",home_state:""});mark("devices");render()}
   if(d.act==="deld"&&confirm("Remove this device?")){loc.devices.splice(i,1);mark("devices");render()}

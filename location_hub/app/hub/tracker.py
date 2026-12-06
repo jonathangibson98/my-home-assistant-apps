@@ -1,9 +1,10 @@
+from datetime import datetime
 import asyncio, hashlib, json, os, logging, aiohttp, re, uuid, time
 from urllib.parse import quote
 from aiohttp import web
 from math import radians, sin, cos, sqrt, atan2
 
-from . import household
+from . import guess, household
 
 try:
     import paho.mqtt.client as mqtt
@@ -570,6 +571,9 @@ async def update(s):
         val, home = await resolve(s, eid, home_state, label)
         if home:
             val = household.label_for(household.is_member(eid, label))
+        elif (g := guess.pick(eid, val, datetime.now())):
+            val = g
+            logging.debug(f"{label}: guessed {g!r} from the time of day")
         elif household.load()["places"] and isinstance(val, str):
             zid = await zone_id_for(s, val)
             if zid:
@@ -683,6 +687,16 @@ async def idle_watch(s):
             if now - spot["since"] >= IDLE_SECONDS and now >= spot["next"] and not spot.get("place"):
                 await safe_update(s)
                 break
+
+async def guess_watch(s):
+    """A guessed place starts and stops on the clock, not on a location change, so check every minute."""
+    last = guess.signature(datetime.now())
+    while True:
+        await asyncio.sleep(60)
+        now = guess.signature(datetime.now())
+        if now != last:
+            last = now
+            await safe_update(s)
 
 async def backstop(s):
     while True:
@@ -1303,6 +1317,15 @@ async def handle_post_household(request):
     _spawn(sync_card_safe(request.app["session"], force=True))
     return web.json_response({"status": "ok"})
 
+async def handle_get_guess(request):
+    return web.json_response(guess.load())
+
+async def handle_post_guess(request):
+    guess.save(await request.json())
+    logging.info("Updated guessed locations via Web UI")
+    await safe_update(request.app["session"])
+    return web.json_response({"status": "ok"})
+
 async def handle_get_zones(request):
     """Every zone, for the place names in the Household tab (the house itself is set above them)."""
     zones = []
@@ -1616,6 +1639,8 @@ def add_routes(app):
     r.add_get('/api/hub/household', handle_get_household)
     r.add_post('/api/hub/household', handle_post_household)
     r.add_get('/api/hub/zones', handle_get_zones)
+    r.add_get('/api/hub/guess', handle_get_guess)
+    r.add_post('/api/hub/guess', handle_post_guess)
     r.add_get('/api/hub/guests', handle_get_guests)
     r.add_post('/api/hub/guests', handle_post_guests)
     r.add_get('/api/hub/trackers', handle_get_trackers)
@@ -1646,6 +1671,7 @@ def _spawn(coro):
 async def run_background(s):
     _spawn(backstop(s))
     _spawn(idle_watch(s))
+    _spawn(guess_watch(s))
     _spawn(card_sync_loop(s))
     while True:
         try:

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.16.0 - 2026-12-05
+
+- **Guessed places** (Location, new tab): for someone whose location you can't see, say where they usually are at a given time (for example Work, Monday to Friday, 8:00 to 17:00).
+  - While that person is away during those hours, the Location sensor shows your place instead of Away or unknown. At any other time it behaves as before.
+  - Pick the days, the times (a window can run past midnight) and the place text. The first matching row wins.
+  - **Only when there is no location** (on by default): a real place, such as a town or one of your zones, still wins. Turn it off to use the guess any time they are away from home.
+  - A guess never counts as being home, and it is saved in your backups.
+
 ## 3.15.0 - 2026-12-05
 
 - **Names for other places** (Location, Household tab): pick any Home Assistant zone and, if you want, give it one name for the household and another for everyone else (for example Work and Jon's work).
