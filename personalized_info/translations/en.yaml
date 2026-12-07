@@ -21,3 +21,7 @@ configuration:
   ai_task_entity:
     name: AI Task entity (optional)
     description: The AI Task entity behind the AI help buttons and the Ask tab. Leave empty to use the first one Home Assistant has.
+  google_places_key:
+    name: Google Places API key (optional)
+    description: >-
+      Lets "Fill from the web" on the Places tab look a business up on Google (address, phone, website and real opening hours). Create a key with the Places API (New) enabled in Google Cloud. Without it the AI fills in what it can and marks what is a guess.

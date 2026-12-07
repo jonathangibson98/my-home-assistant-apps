@@ -1771,6 +1771,136 @@ def autofill_new(d):
         print("Could not remember who was auto-filled:", e, flush=True)
     return changed
 
+# ---------- place lookup: fill a place's fields from Google Places / OpenStreetMap, then the AI ----------
+GOOGLE_KEY = str(OPT.get("google_places_key") or "").strip()
+WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+def _http_json(url, data=None, headers=None, timeout=20):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": "HomeAssistant-PersonalizedInfo/1.0", **(headers or {})},
+                                 method="POST" if data is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.load(resp)
+
+def zone_coords(states, zone):
+    a = ((states or {}).get(zone) or {}).get("attributes") or {}
+    try:
+        return float(a["latitude"]), float(a["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+def clean_hours_text(t):
+    return re.sub(r"\s+", " ", str(t).replace("\u2013", "-").replace("\u2014", "-").replace("\u202f", " ").replace("\u2009", " ")).strip()
+
+def google_place(name, coords, address=""):
+    """Best Google Places match as plain facts, or None. Needs the google_places_key option."""
+    if not GOOGLE_KEY or not name:
+        return None
+    body = {"textQuery": (name + " " + address).strip(), "maxResultCount": 1}
+    if coords:
+        body["locationBias"] = {"circle": {"center": {"latitude": coords[0], "longitude": coords[1]}, "radius": 800.0}}
+    out = _http_json("https://places.googleapis.com/v1/places:searchText", json.dumps(body).encode(),
+                     {"Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
+                      "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,"
+                                          "places.regularOpeningHours.weekdayDescriptions,places.primaryTypeDisplayName"})
+    pl = (out.get("places") or [None])[0]
+    if not pl:
+        return None
+    facts = {"matched_name": (pl.get("displayName") or {}).get("text", "")}
+    if pl.get("formattedAddress"):
+        facts["address"] = pl["formattedAddress"]
+    if pl.get("nationalPhoneNumber"):
+        facts["phone"] = pl["nationalPhoneNumber"]
+    if pl.get("websiteUri"):
+        facts["website"] = pl["websiteUri"]
+    if (pl.get("primaryTypeDisplayName") or {}).get("text"):
+        facts["category"] = pl["primaryTypeDisplayName"]["text"]
+    hours = {}
+    for line in (pl.get("regularOpeningHours") or {}).get("weekdayDescriptions") or []:
+        day, _, val = str(line).partition(":")
+        if day.strip().lower() in WEEK and val.strip():
+            hours[day.strip().lower()] = clean_hours_text(val)
+    if len(hours) == 7:
+        facts["hours"] = hours
+    return facts
+
+def osm_address(coords):
+    if not coords:
+        return ""
+    try:
+        r = _http_json("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=%s&lon=%s" % coords)
+        return str(r.get("display_name") or "")
+    except Exception as e:
+        print("OpenStreetMap address lookup failed:", e, flush=True)
+        return ""
+
+def place_fill(d, key):
+    pl = (d.get("places") or {}).get(key)
+    if not isinstance(pl, dict):
+        raise ValueError("That place doesn't exist yet.")
+    business = "hours" in pl or "category" in pl or str(pl.get("type", "")).lower() == "business"
+    states = ha_states()
+    coords = zone_coords(states, str(pl.get("zone") or ""))
+    name = str(pl.get("name") or key)
+    verified, src = {}, {}
+    if business:
+        try:
+            verified = google_place(name, coords, str(pl.get("address") or "")) or {}
+            src = {f: "google" for f in verified}
+        except Exception as e:
+            print("Google Places lookup failed:", e, flush=True)
+    if not verified.get("address"):
+        addr = osm_address(coords)
+        if addr:
+            verified["address"], src["address"] = addr, "maps"
+    allowed = ["address", "category", "phone", "website", "hours", "features", "notes"] if business else ["address", "parking", "notes"]
+    want = [f for f in allowed if f not in verified]
+    ai_out = {}
+    if want:
+        verified_ctx = {k: v for k, v in verified.items() if k != "matched_name"}
+        ctx = {"name": name, "type": pl.get("type"), "zone_coordinates": coords, "already_known": {k: v for k, v in pl.items() if v not in ("", None, [], {})},
+               "verified_facts": verified_ctx}
+        try:
+            ai_out = ai_json(
+                "A home-automation app keeps notes about places so its AI assistant can answer questions about them. Fill in the fields "
+                "listed in FIELDS for this place. Use Google Search / Maps or anything else you can look up if you are able to; otherwise use your "
+                "best knowledge of what a place like this normally has. VERIFIED FACTS are exact and must not be contradicted. "
+                + ("This is a business: hours is an object with keys monday..sunday, each like \"9:00 AM - 5:00 PM\" or \"Closed\" or \"Open 24 hours\"; "
+                   "features is a list of short strings (e.g. drive-thru, wifi, outdoor seating); category is a short label; website only if you are "
+                   "confident; phone only if you are confident. "
+                   if business else
+                   "This is a private residence: NEVER guess who lives there or any private facts. address only if verified; parking and notes only if "
+                   "obvious from the address/area, otherwise leave out. ") +
+                "Leave a field OUT rather than inventing something you are unsure of. For every field you include give a source "
+                "(\"search\" if you looked it up, \"guess\" if it is your best estimate) and a short note. Reply ONLY with JSON "
+                '{"fields": {"field_name": {"value": ..., "source": "search|guess", "note": "short"}}}.\n\nFIELDS: ' + ", ".join(want) +
+                "\nPLACE: " + json.dumps(ctx, default=str)[:4000]).get("fields") or {}
+        except Exception as e:
+            if not verified:
+                raise
+            ai_out = {}
+            print("AI place fill failed:", e, flush=True)
+    out = {}
+    for f, v in verified.items():
+        if f in allowed:
+            out[f] = {"value": v, "source": src.get(f, "maps")}
+    for f, o in ai_out.items():
+        if f in want and isinstance(o, dict) and o.get("value") not in ("", None, [], {}):
+            v = o["value"]
+            if f == "hours":
+                if not isinstance(v, dict):
+                    continue
+                v = {dy: clean_hours_text(v.get(dy, "")) for dy in WEEK}
+                if not any(v.values()):
+                    continue
+            elif f == "features":
+                v = [str(x).strip() for x in (v if isinstance(v, list) else [v]) if str(x).strip()]
+                if not v:
+                    continue
+            else:
+                v = str(v).strip()
+            out[f] = {"value": v, "source": "search" if o.get("source") == "search" else "guess", "note": str(o.get("note") or "")[:160]}
+    return {"found": out, "google": bool(GOOGLE_KEY), "business": business}
+
 def ai_job(b):
     d = load()
     if isinstance(b.get("data"), dict) and all(k in b["data"] for k in ("household", "friends")):
@@ -1796,6 +1926,8 @@ def ai_job(b):
                       '{"fields": [{"field": "snake_case_name", "label": "Label", "kind": "text|list", "why": "one short reason"}]}.\n\n'
                       "Place: " + json.dumps(pl, default=str)[:4000])
         return {"fields": [f for f in out.get("fields", []) if isinstance(f, dict) and f.get("field") and f["field"] not in pl][:6]}
+    if action == "place_fill":
+        return place_fill(d, key)
     person = (d.get(group) or {}).get(key)
     if not isinstance(person, dict):
         raise ValueError("That person doesn't exist yet (save first).")

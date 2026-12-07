@@ -106,6 +106,12 @@ Open a place on the **Places** tab and set its **Home Assistant zone** (or tap *
 
 Home Assistant reports a person in a zone by the zone's name, and `home` for `zone.home`, so the zone has to exist in Home Assistant (make one with Zone Creator if it doesn't).
 
+## Business hours and Fill from the web
+
+On a business, **Set several days at once** sets the same hours for the days you tick (Weekdays, Weekend, Every day or any mix). **Edit each day** is for exceptions.
+
+**Fill from the web** (in the place's AI help) looks the place up and lets you pick which results to keep. Each result says where it came from. For real Google data (address, phone, website, opening hours) create a Google Places API key (Places API (New) enabled) and paste it into the add-on's **Google Places API key** option. Without a key the AI fills in what it can and marks guesses. Private residences only get an address, parking and notes.
+
 ## Fields that are covered elsewhere
 
 Some fields repeat what a linked place or the birthday already says. Those are hidden on the People tab (listed under **Covered elsewhere**) and left out of the sensor:

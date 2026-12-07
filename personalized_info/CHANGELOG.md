@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.0
+
+Easier business hours, and AI that fills a place in for you.
+
+- **Weekly hours** has a new **Set several days at once** box: tap the days (or **Weekdays**, **Weekend**, **Every day**), choose **Open between** two times, **Closed** or **Open 24 hours**, and tap **Set selected days**. A one-line summary on top shows the week grouped, like `Mon–Fri 9:00 AM - 5:00 PM · Sat 10:00 AM - 2:00 PM · Sun Closed`. **Edit each day** is still there for the odd ones out, with a **Closed** button per day and **Copy Monday to every day**.
+- **Fill from the web** on every place (in AI help). It looks the place up and shows what it found as a list with a source on each line: **Google** (exact), **OpenStreetMap** (address from the zone's location), **AI looked it up**, or **AI guess, check it**. Tick what to keep and tap **Apply selected**; fields that already have something are unticked and show what they would replace. Nothing is saved until you tap Save.
+- For businesses it can fill address, category, phone, website, weekly hours, features and notes. For private residences it only fills address, parking and notes, and never guesses who lives there.
+- New optional setting **Google Places API key**. With it, address, phone, website and real opening hours come straight from Google. Without it the AI fills in what it can and labels what is a guess.
+
 ## 1.8.0
 
 Import places from Home Assistant zones.

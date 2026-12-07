@@ -1704,7 +1704,8 @@ function places() {
         h('div', {className: 'meta', textContent: 'Used by: ' + (used.length ? used.join(', ') : 'nobody yet')}),
         photoRow('place', k, pl),
         zoneRow(k, pl, here),
-        fields(pl, ['zone', 'photo']), adder(pl, {zone: 'The zone is set at the top of the place.', photo: 'The picture is set at the top of the place.'}), placeAi(k, pl)),
+        pl.hours && typeof pl.hours === 'object' ? hoursEditor(k, pl) : null,
+        fields(pl, ['zone', 'photo', 'hours']), adder(pl, {zone: 'The zone is set at the top of the place.', photo: 'The picture is set at the top of the place.'}), placeAi(k, pl)),
       h('div', {className: 'add'},
         pl.hours ? null : h('button', {textContent: '+ Weekly hours', onclick: () => {
           pl.hours = blankHours(); touch(); draw();
@@ -2080,10 +2081,108 @@ function aiBox(g, k, p) {
   box.append(h('div', {className: 'add'}, goBtn), msg, out);
   return box;
 }
+/* ---------- Business hours: set several days at once ---------- */
+const HE = {};   // per place: what's picked in the "set several days" box, so it survives a redraw
+const DAY3 = {monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun'};
+const clock12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); if (!m) return ''; const hr = +m[1]; return (hr % 12 || 12) + ':' + m[2] + ' ' + (hr < 12 ? 'AM' : 'PM'); };
+function hoursSummary(hrs) {
+  const rows = []; // [first day index, last day index, text]
+  DAYS.forEach((dy, i) => {
+    const t = String(hrs[dy] || '').trim() || 'not set', last = rows[rows.length - 1];
+    if (last && last[2] === t && last[1] === i - 1) last[1] = i; else rows.push([i, i, t]);
+  });
+  return rows.map(([a, b, t]) => (a === b ? DAY3[DAYS[a]] : DAY3[DAYS[a]] + '–' + DAY3[DAYS[b]]) + ' ' + t).join('  ·  ');
+}
+function hoursEditor(k, pl) {
+  const hrs = pl.hours && typeof pl.hours === 'object' ? pl.hours : (pl.hours = blankHours());
+  const st = HE[k] || (HE[k] = {days: new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday']), open: '09:00', close: '17:00', mode: 'hours'});
+  const box = h('div', {className: 'ownf'});
+  box.append(h('div', {className: 'hd'}, h('label', {textContent: 'Weekly hours'}),
+    h('button', {className: 'del', textContent: 'Remove', onclick: () => {
+      if (confirm('Remove the weekly hours?')) { delete pl.hours; touch(); draw(); }
+    }})));
+  box.append(h('div', {className: 'meta', textContent: hoursSummary(hrs)}));
+
+  // pick days, then times, then apply
+  const chips = h('div', {className: 'chips'});
+  const paint = () => chips.querySelectorAll('button[data-d]').forEach(b => { b.className = st.days.has(b.dataset.d) ? 'pri' : 'ghost'; });
+  for (const dy of DAYS) chips.append(h('button', {textContent: DAY3[dy], 'data-d': dy, onclick: () => { st.days.has(dy) ? st.days.delete(dy) : st.days.add(dy); paint(); }}));
+  const preset = (label, list) => h('button', {className: 'ghost', textContent: label, onclick: () => { st.days = new Set(list); paint(); }});
+  const quick = h('div', {className: 'chips'}, preset('Weekdays', DAYS.slice(0, 5)), preset('Weekend', DAYS.slice(5)), preset('Every day', DAYS));
+  const mode = h('select', {onchange: e => { st.mode = e.target.value; timesRow.hidden = st.mode !== 'hours'; }},
+    h('option', {value: 'hours', textContent: 'Open between'}), h('option', {value: 'closed', textContent: 'Closed'}), h('option', {value: '24h', textContent: 'Open 24 hours'}));
+  mode.value = st.mode;
+  const o = h('input', {type: 'time', value: st.open, onchange: e => { st.open = e.target.value; }});
+  const c = h('input', {type: 'time', value: st.close, onchange: e => { st.close = e.target.value; }});
+  const timesRow = h('div', {className: 'chips'}, o, h('span', {textContent: ' to '}), c);
+  timesRow.hidden = st.mode !== 'hours';
+  const msg = h('div', {className: 'hint'});
+  const apply = h('button', {className: 'pri', textContent: 'Set selected days', onclick: () => {
+    if (!st.days.size) { msg.textContent = 'Pick at least one day.'; return; }
+    let text;
+    if (st.mode === 'closed') text = 'Closed';
+    else if (st.mode === '24h') text = 'Open 24 hours';
+    else { if (!st.open || !st.close) { msg.textContent = 'Pick an opening and closing time.'; return; } text = clock12(st.open) + ' - ' + clock12(st.close); }
+    for (const dy of st.days) hrs[dy] = text;
+    touch(); draw();
+  }});
+  box.append(h('div', {className: 'panel'},
+    h('label', {textContent: 'Set several days at once'}), chips, quick, h('div', {className: 'chips'}, mode), timesRow,
+    h('div', {className: 'add'}, apply), msg));
+  paint();
+
+  // each day on its own, for the odd ones out
+  const list = h('div');
+  for (const dy of DAYS) {
+    const inp = h('input', {type: 'text', value: hrs[dy] || '', placeholder: '9:00 AM - 5:00 PM', oninput: e => { hrs[dy] = e.target.value; touch(); }});
+    list.append(h('div', {className: 'chips', style: 'align-items:center'},
+      h('span', {textContent: DAY3[dy], style: 'width:2.4em'}), inp,
+      h('button', {className: 'ghost', textContent: 'Closed', onclick: () => { hrs[dy] = 'Closed'; touch(); draw(); }})));
+  }
+  box.append(h('details', {}, h('summary', {textContent: 'Edit each day'}), list,
+    h('div', {className: 'add'}, h('button', {className: 'ghost', textContent: 'Copy Monday to every day', onclick: () => {
+      for (const dy of DAYS) hrs[dy] = hrs.monday || ''; touch(); draw();
+    }}))));
+  return box;
+}
+
+/* ---------- Place AI: fill fields from Google / the web / the AI's best guess ---------- */
+const SRC_LABEL = {google: 'Google', maps: 'OpenStreetMap', search: 'AI looked it up', guess: 'AI guess, check it'};
+const fillVal = v => v && typeof v === 'object' && !Array.isArray(v) ? hoursSummary(v) : Array.isArray(v) ? v.join(', ') : String(v);
+const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(x => String(x || '').trim()));
+function fillReview(pl, r, out, msg) {
+  const names = Object.keys(r.found || {});
+  if (!names.length) { out.replaceChildren(); msg.textContent = 'Nothing came back. ' + (r.business && !r.google ? 'Add a Google Places API key in the add-on settings for real business info.' : 'Try again, or add details by hand.'); return; }
+  const picks = {};
+  const rows = names.map(f => {
+    const it = r.found[f], had = !blankVal(pl[f]);
+    const cb = h('input', {type: 'checkbox', style: 'width:auto;margin-right:8px', checked: !had});
+    picks[f] = cb;
+    return h('label', {style: 'display:block;padding:8px 0;border-bottom:1px solid var(--line,#2a2a2a)'},
+      cb, h('b', {textContent: pretty(f)}), h('span', {className: 'meta', textContent: '  ·  ' + (SRC_LABEL[it.source] || it.source)}),
+      h('div', {textContent: fillVal(it.value)}),
+      had ? h('div', {className: 'hint', textContent: 'Replaces: ' + fillVal(pl[f])}) : null,
+      it.note ? h('div', {className: 'hint', textContent: it.note}) : null);
+  });
+  msg.textContent = 'Tick what you want to keep. Anything marked a guess is worth a quick check.' + (r.business && !r.google ? ' (Add a Google Places API key in the add-on settings to get real hours and phone numbers.)' : '');
+  out.replaceChildren(h('div', {className: 'panel'}, ...rows, h('div', {className: 'add'},
+    h('button', {className: 'pri', textContent: 'Apply selected', onclick: () => {
+      let n = 0;
+      for (const f of names) if (picks[f].checked) { pl[f] = r.found[f].value; n++; }
+      if (n) { touch(); draw(); status('Filled in ' + n + ' field' + (n === 1 ? '' : 's') + '. Check them, then Save.', 'warn'); } else out.replaceChildren();
+    }}), h('button', {className: 'ghost', textContent: 'Dismiss', onclick: () => { out.replaceChildren(); msg.textContent = ''; }}))));
+}
+
 function placeAi(k, pl) {
   const msg = h('div', {className: 'meta'}), out = h('div');
   return h('div', {className: 'ha ai'}, h('label', {textContent: '✨ AI help'}),
-    h('div', {className: 'chips'}, h('button', {textContent: 'Suggest fields', onclick: async () => {
+    h('div', {className: 'chips'}, h('button', {className: 'pri', textContent: 'Fill from the web', onclick: async e => {
+      e.target.disabled = true; out.replaceChildren(); msg.textContent = 'Looking this place up… (up to a minute)';
+      const r = await ai({action: 'place_fill', key: k});
+      e.target.disabled = false;
+      if (!r.ok) { msg.textContent = r.error; return; }
+      fillReview(pl, r, out, msg);
+    }}), h('button', {textContent: 'Suggest fields', onclick: async () => {
       msg.textContent = 'Thinking…';
       const r = await ai({action: 'place_fields', key: k});
       if (!r.ok) { msg.textContent = r.error; return; }
