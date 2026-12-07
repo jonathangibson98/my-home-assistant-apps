@@ -3,6 +3,7 @@ import yaml
 import paho.mqtt.client as mqtt
 import extra_links as XL
 import profile_data as PD
+import modules_host as MH
 from aiohttp import web
 
 DIR = "/homeassistant/ai_memory"
@@ -2178,6 +2179,10 @@ async def post_shuffle_now(r):
 
 async def start_bg(app):
     loop = asyncio.get_running_loop()
+    try:
+        await MH.start(OPT)   # Work Hours and Release Tracker run as helpers inside this add-on
+    except Exception as e:
+        print("Work Hours / Release Tracker did not start:", e, flush=True)
     await loop.run_in_executor(None, start_mqtt)
     await loop.run_in_executor(None, publish_all)
     if client is None:
@@ -2235,5 +2240,6 @@ app.router.add_post("/api/ai_default", post_ai_default)
 app.router.add_get("/api/shuffle", get_shuffle)
 app.router.add_post("/api/shuffle", post_shuffle)
 app.router.add_post("/api/shuffle/now", post_shuffle_now)
+MH.add_routes(app)
 app.on_startup.append(start_bg)
 web.run_app(app, host="0.0.0.0", port=8099)

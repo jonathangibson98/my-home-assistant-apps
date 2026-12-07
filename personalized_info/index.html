@@ -754,6 +754,8 @@ window.__hbAddon = "personalized_info";
   <button data-t="music" onclick="go('music')">Music</button>
   <button data-t="places" onclick="go('places')">Places</button>
   <button data-t="other" onclick="go('other')">Other</button>
+  <button data-t="work" onclick="go('work')">Work</button>
+  <button data-t="releases" onclick="go('releases')">Releases</button>
   <button data-t="ask" onclick="go('ask')">&#10024; Ask</button>
   <button data-t="settings" onclick="go('settings')" aria-label="Settings" title="Settings: default AI, shuffle sensors, house entities, sensor names">&#9881;&#65039;</button>
 </nav>
@@ -2207,8 +2209,45 @@ function askTab() {
 /* ---------- shell ---------- */
 function go(t) { tab = t; adding = false; if (t !== 'people') PERSON = null; draw(); window.scrollTo(0, 0); }
 
+/* ---------- Work Hours and Releases (they used to be separate add-ons; their pages run inside this one) ---------- */
+const MODS = {work: {label: 'Work Hours', url: 'work/'}, releases: {label: 'Release Tracker', url: 'releases/'}};
+function modPage(t) {
+  const m = MODS[t], box = h('div'), note = h('div', {className: 'note'}), act = h('div', {className: 'add'});
+  const frame = h('iframe', {src: m.url, title: m.label, style: 'width:100%;height:calc(100vh - 130px);border:0;border-radius:10px;background:transparent'});
+  const doImport = async e => {
+    e.target.disabled = true; note.textContent = 'Importing…';
+    try {
+      const r = await (await fetch('api/migration', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({module: t})})).json();
+      note.textContent = r.ok ? 'Imported. ' + m.label + ' is restarting; the page below reloads in a few seconds.' : r.error;
+      if (r.ok) setTimeout(() => { frame.src = m.url; note.textContent = 'Imported from the old add-on. You can uninstall the old ' + m.label + ' add-on once everything looks right.'; act.replaceChildren(); }, 6000);
+    } catch (err) { note.textContent = 'That failed. Check the add-on log.'; }
+    e.target.disabled = false;
+  };
+  const btn = label => h('button', {className: 'ghost', textContent: label, onclick: doImport});
+  fetch('api/migration').then(r => r.json()).then(all => {
+    const x = all[t] || {}, st = x.status || {};
+    if (st.state === 'imported') note.textContent = 'Imported from the old ' + m.label + ' add-on' + (st.at ? ' on ' + st.at : '') + '. Same entities as before. You can uninstall the old add-on once everything looks right.';
+    else if (st.state === 'skipped') { note.textContent = 'Data from the old ' + m.label + ' add-on was found, but this add-on already has its own ' + m.label + ' data, so nothing was changed.'; act.append(btn('Import the old data anyway (replaces this)')); }
+    else if (st.state === 'error') note.textContent = 'The import failed: ' + (st.error || 'see the add-on log') + '.';
+    else if (x.export_found) { note.textContent = 'Data from the old ' + m.label + ' add-on is ready to import.'; act.append(btn('Import from the old add-on')); }
+    else if (!x.has_data) { note.textContent = 'Moving over from the old ' + m.label + ' add-on? Update it to its latest version and start it once, then import here. Starting fresh? Just use the page below.'; act.append(btn('Import from the old add-on')); }
+    else note.textContent = '';
+    if (!note.textContent) note.remove();
+  }).catch(() => note.remove());
+  box.append(note, act, frame);
+  return box;
+}
+
 function draw() {
   if (!D) return;
+  if (MODS[tab]) {   // keep the page that is already showing, so the timer's redraws don't reload it
+    $('#bar').hidden = true;
+    if ($('#main').dataset.mod !== tab) { $('#main').replaceChildren(modPage(tab)); $('#main').dataset.mod = tab; }
+    $('#settings').hidden = true;
+    document.querySelectorAll('nav button').forEach(b => { b.className = b.dataset.t === tab ? 'on' : ''; });
+    return;
+  }
+  $('#bar').hidden = false; delete $('#main').dataset.mod;
   const view = tab === 'people' ? people()
     : tab === 'music' ? music()
     : tab === 'places' ? places()

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0
+
+Work Hours and Release Tracker now live in Personalized Info.
+
+- **Work** and **Releases** tabs. Each one is the full Work Hours Tracker or Release Tracker page, running inside this add-on, so there is one add-on and one sidebar entry. Work Hours' backups and Release Tracker's backups are in their own pages as before.
+- **Nothing to redo.** The old add-ons save a copy of their data to the share folder (Work Hours 1.16, Release Tracker 1.10). The first time this version starts it copies that in: people, zones, schedules, days off, history, the tracked list, settings and API keys. The Work Hours CSV files stay where they are. Both tabs publish the same MQTT sensors with the same unique IDs, topics and device names as the old add-ons, so Home Assistant keeps the same entities, entity IDs, history and dashboards.
+- **How to move:** update the old Work Hours and Release Tracker add-ons and let each start once, then update Personalized Info. When the Work and Releases tabs look right, uninstall the old add-ons. Don't run old and new at the same time for long: they would both publish the same sensors.
+- The Work tab (and Releases tab) shows what was imported and has an **Import from the old add-on** button if you want to pull the data in again later (it replaces what is in this add-on).
+- Work Hours' Configuration-tab options are now in this add-on's Configuration tab, named `Work Hours, ...`. Whatever you had set in the old add-on is carried over; change it here afterwards and the new value wins.
+- `hassio.addon_stdin` with `backup` sent to this add-on now backs up Work Hours and Release Tracker, so one action still covers everything.
+- Needs the share and media folders and Supervisor access, which this add-on now asks for.
+
 ## 1.9.0
 
 Easier business hours, and AI that fills a place in for you.

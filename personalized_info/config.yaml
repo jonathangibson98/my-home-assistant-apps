@@ -1,5 +1,5 @@
 name: Personalized Info
-version: "1.9.0"
+version: "2.0.0"
 slug: personalized_info
 image: "ghcr.io/jonathangibson98/{arch}-addon-personalized_info"
 description: "Everyone in one place: a profile for each person (pictures, about, work, health, vehicles, dates, likes and more), plus places, music, live status, sensors and AI help"
@@ -8,10 +8,14 @@ ingress: true
 panel_icon: mdi:account-group
 panel_title: Personalized Info
 homeassistant_api: true
+hassio_api: true
+stdin: true
 services:
   - mqtt:want
 map:
   - homeassistant_config:rw
+  - share:rw
+  - media:rw
 options:
   core_people:
     - alex
@@ -24,6 +28,15 @@ options:
   wallpaper: ""
   ai_task_entity: ""
   google_places_key: ""
+  work_hours_save_folder: /homeassistant/work_hours
+  work_hours_keep_days: 365
+  work_hours_check_seconds: 30
+  work_hours_grace_minutes: 10
+  work_hours_min_minutes: 5
+  work_hours_separate_sensors: false
+  work_hours_backup_path: /share/addon_backups/work_hours
+  work_hours_backup_every: daily
+  work_hours_backup_keep: 10
 schema:
   core_people:
     - str
@@ -34,3 +47,12 @@ schema:
   wallpaper: str?
   ai_task_entity: str?
   google_places_key: password?
+  work_hours_save_folder: str?
+  work_hours_keep_days: int(0,36500)?
+  work_hours_check_seconds: int(10,300)?
+  work_hours_grace_minutes: int(0,120)?
+  work_hours_min_minutes: int(0,120)?
+  work_hours_separate_sensors: bool?
+  work_hours_backup_path: str?
+  work_hours_backup_every: list(off|daily|weekly)?
+  work_hours_backup_keep: int(1,100)?

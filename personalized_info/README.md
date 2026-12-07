@@ -7,6 +7,8 @@ Edit everyone's info and music preferences from a clean, phone-friendly UI insid
 - **People tab**: a collapsible card per person (household and friends). Add, edit, or delete fields, lists, and groups.
 - **Music tab**: genres and artists for each person, one per line.
 - **Other tab**: any leftover sections that you want to add.
+- **Work tab**: the Work Hours Tracker (time in the zones you pick, schedule, days off, sensors).
+- **Releases tab**: the Release Tracker (shows, movies, games, albums and any release date you care about).
 - **Crash-proof storage**: all data lives in `/homeassistant/ai_memory/people.yaml`. You can hand-edit it.
 - **Automatic backups**: every save copies the previous file into `/homeassistant/ai_memory/backups/` (last 5 kept).
 

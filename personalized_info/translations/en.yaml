@@ -25,3 +25,30 @@ configuration:
     name: Google Places API key (optional)
     description: >-
       Lets "Fill from the web" on the Places tab look a business up on Google (address, phone, website and real opening hours). Create a key with the Places API (New) enabled in Google Cloud. Without it the AI fills in what it can and marks what is a guess.
+  work_hours_save_folder:
+    name: Work Hours, save folder
+    description: Where the Work Hours CSV files (one per person) are kept. Leave as it was in the old Work Hours add-on so your history carries on.
+  work_hours_keep_days:
+    name: Work Hours, days to keep
+    description: How long hours stay before they are cleared. 0 keeps everything.
+  work_hours_check_seconds:
+    name: Work Hours, check every (seconds)
+    description: How often the zones are checked.
+  work_hours_grace_minutes:
+    name: Work Hours, grace minutes
+    description: How long someone can be out of the zone before the time is counted as ended.
+  work_hours_min_minutes:
+    name: Work Hours, shortest visit (minutes)
+    description: Visits shorter than this are not logged.
+  work_hours_separate_sensors:
+    name: Work Hours, also keep the older sensors
+    description: Also publish the older "at work" and "day off" sensors next to the combined one.
+  work_hours_backup_path:
+    name: Work Hours, backup folder
+    description: Where Work Hours backups are saved (a folder inside /share).
+  work_hours_backup_every:
+    name: Work Hours, backup schedule
+    description: How often Work Hours backs itself up.
+  work_hours_backup_keep:
+    name: Work Hours, backups to keep
+    description: How many backups are kept.

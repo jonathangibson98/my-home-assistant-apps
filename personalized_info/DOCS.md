@@ -95,6 +95,20 @@ Add **Birthday** to a person (2000-01-15, or 01-15 without the year). The info s
 
 The **Quick add** buttons add fields other add-ons and AI prompts can use: nickname, say name as (how a voice should say it), pronouns, favorite teams, games they play, PSN ID, shows and movies, work schedule, usual bedtime and wake time. Blank fields stay out of the sensor.
 
+## Work Hours and Releases
+
+The **Work** tab is the Work Hours Tracker (hours spent in the zones you pick, one file per person, schedule, days off, MQTT sensors) and the **Releases** tab is the Release Tracker (shows, movies, games, albums and anything else with a release date). They used to be separate add-ons.
+
+**Moving over from the old add-ons**
+
+1. Update the old **Work Hours Tracker** (1.16 or newer) and **Release Tracker** (1.10 or newer) add-ons and let each start once. They save a copy of their data to `/share/personalized_info_import/`.
+2. Update **Personalized Info**. On its first start it imports that copy. The tab shows when it did.
+3. Check the Work and Releases tabs, then uninstall the old add-ons. The sensors keep the same entity IDs because they use the same unique IDs and topics, so your dashboards and automations need no changes.
+
+If the old add-ons weren't updated first, open the tab, update them, start them once and tap **Import from the old add-on**. That replaces what this add-on has for that tab. The files in `/share/personalized_info_import/` (they include your TMDB key) are safe to delete once you've moved.
+
+Work Hours' Configuration options are in this add-on's Configuration tab, named `Work Hours, ...`. Sending `backup` with `hassio.addon_stdin` to this add-on backs up both.
+
 ## Places and zones
 
 To add several places at once, tap **Import from zones** on the **Places** tab, tick the zones you want and pick **Private residence** or **Business** for each. Each one becomes a place already linked to its zone (zones that already have a place aren't listed).
