@@ -17,7 +17,12 @@ body{margin:0;background:var(--bg);color:var(--txt);
   padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 nav{display:flex;gap:6px;padding:10px;position:sticky;top:0;background:var(--bg);z-index:5;
   border-bottom:1px solid var(--line)}
-nav button{flex:1;padding:10px 4px;min-width:0}
+nav button{flex:1;padding:10px 4px;min-width:0;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.15}
+nav button .ic{font-size:19px;line-height:1}
+#more{position:sticky;top:70px;z-index:6;display:none;margin:0 10px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#more.open{display:flex;flex-direction:column;gap:4px}
+#more button{display:flex;flex-direction:row;justify-content:flex-start;gap:10px;font-size:16px;padding:12px 14px;background:transparent;text-align:left}
+#more button.on{background:var(--acc)}
 button{background:var(--line);color:var(--txt);border:0;border-radius:8px;padding:10px 14px;
   font:inherit;font-size:15px;cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{
@@ -750,15 +755,18 @@ window.__hbAddon = "personalized_info";
 </div>
 
 <nav>
-  <button data-t="people" onclick="go('people')">People</button>
-  <button data-t="music" onclick="go('music')">Music</button>
-  <button data-t="places" onclick="go('places')">Places</button>
-  <button data-t="other" onclick="go('other')">Other</button>
-  <button data-t="work" onclick="go('work')">Work</button>
-  <button data-t="releases" onclick="go('releases')">Releases</button>
-  <button data-t="ask" onclick="go('ask')">&#10024; Ask</button>
-  <button data-t="settings" onclick="go('settings')" aria-label="Settings" title="Settings: default AI, shuffle sensors, house entities, sensor names">&#9881;&#65039;</button>
+  <button data-t="people" onclick="go('people')"><span class="ic">&#128101;</span>People</button>
+  <button data-t="music" onclick="go('music')"><span class="ic">&#127925;</span>Music</button>
+  <button data-t="places" onclick="go('places')"><span class="ic">&#128205;</span>Places</button>
+  <button data-t="work" onclick="go('work')"><span class="ic">&#128339;</span>Work</button>
+  <button data-t="releases" onclick="go('releases')"><span class="ic">&#128197;</span>Releases</button>
+  <button id="morebtn" onclick="toggleMore()" aria-label="More" aria-expanded="false"><span class="ic">&#8943;</span>More</button>
 </nav>
+<div id="more">
+  <button data-t="other" onclick="go('other')"><span>&#128230;</span> Other</button>
+  <button data-t="ask" onclick="go('ask')"><span>&#10024;</span> Ask</button>
+  <button data-t="settings" onclick="go('settings')" title="Default AI, shuffle sensors, house entities, sensor names"><span>&#9881;&#65039;</span> Settings</button>
+</div>
 
 <main id="main"></main>
 <datalist id="ents"></datalist>
@@ -1498,7 +1506,8 @@ function personPage() {
       h('div', {}, h('h1', {textContent: p.name || k}), h('div', {className: 'note', textContent: now || 'Nothing live yet. Link their Home Assistant entities below.'}),
         h('div', {className: 'meta', textContent: 'sensor.person_profile_' + k}))),
     photoRow('person', k, p),
-    h('label', {textContent: 'Name'}), h('input', {type: 'text', value: p.name || '', oninput: e => { p.name = e.target.value; touch(); }}),
+    h('label', {textContent: 'Display name'}), h('input', {type: 'text', value: p.name || '', placeholder: k, oninput: e => { p.name = e.target.value; touch(); }}),
+    h('div', {className: 'hint', textContent: 'How their name is written everywhere: on this page, in the sensors and for the AI. Leave it empty to use "' + k + '".'}),
     statsCard(k, p));
   f.append(card('rel' + k, '💞 Relationships (' + relsOf(k).length + ')', relBody(k)));
   f.append(card('fill' + k, '✨ Fill the sections with AI', aiFillCard(g, k, p)));
@@ -2207,7 +2216,13 @@ function askTab() {
 }
 
 /* ---------- shell ---------- */
-function go(t) { tab = t; adding = false; if (t !== 'people') PERSON = null; draw(); window.scrollTo(0, 0); }
+const MORE_TABS = ['other', 'ask', 'settings'];
+function toggleMore(force) {
+  const m = $('#more'), open = force === undefined ? !m.classList.contains('open') : force;
+  m.classList.toggle('open', open); $('#morebtn').setAttribute('aria-expanded', open);
+}
+document.addEventListener('click', e => { if (!e.target.closest('#more, #morebtn')) toggleMore(false); });
+function go(t) { toggleMore(false); tab = t; adding = false; if (t !== 'people') PERSON = null; draw(); window.scrollTo(0, 0); }
 
 /* ---------- Work Hours and Releases (they used to be separate add-ons; their pages run inside this one) ---------- */
 const MODS = {work: {label: 'Work Hours', url: 'work/'}, releases: {label: 'Release Tracker', url: 'releases/'}};
@@ -2244,7 +2259,7 @@ function draw() {
     $('#bar').hidden = true;
     if ($('#main').dataset.mod !== tab) { $('#main').replaceChildren(modPage(tab)); $('#main').dataset.mod = tab; }
     $('#settings').hidden = true;
-    document.querySelectorAll('nav button').forEach(b => { b.className = b.dataset.t === tab ? 'on' : ''; });
+    document.querySelectorAll('nav button, #more button').forEach(b => { b.className = b.dataset.t === tab || (b.id === 'morebtn' && MORE_TABS.includes(tab)) ? 'on' : ''; });
     return;
   }
   $('#bar').hidden = false; delete $('#main').dataset.mod;
@@ -2256,8 +2271,8 @@ function draw() {
     : other();
   $('#main').replaceChildren(view);
   $('#settings').hidden = tab !== 'settings';
-  document.querySelectorAll('nav button').forEach(b => {
-    b.className = b.dataset.t === tab ? 'on' : '';
+  document.querySelectorAll('nav button, #more button').forEach(b => {
+    b.className = b.dataset.t === tab || (b.id === 'morebtn' && MORE_TABS.includes(tab)) ? 'on' : '';
   });
 }
 

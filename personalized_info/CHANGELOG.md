@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- **Roomier tabs.** The top bar now has five tabs with an icon on each (People, Music, Places, Work, Releases) and a **More** button that opens Other, Ask and Settings. It lights up when you are on one of those.
+- The person page's **Name** box is now **Display name**, shows the person's key as a grey placeholder, and says what it does: how their name is written on the page, in the sensors and for the AI. Empty means the key is used.
+
 ## 2.0.0
 
 Work Hours and Release Tracker now live in Personalized Info.
