@@ -4,7 +4,7 @@ from urllib.parse import quote
 from aiohttp import web
 from math import radians, sin, cos, sqrt, atan2
 
-from . import guess, household
+from . import guess, household, personal
 
 try:
     import paho.mqtt.client as mqtt
@@ -572,8 +572,9 @@ async def update(s):
         if home:
             val = household.label_for(household.is_member(eid, label))
         elif (g := guess.pick(eid, val, datetime.now())):
-            val = g
-            logging.debug(f"{label}: guessed {g!r} from the time of day")
+            # "work", "home", "school"... come from the person's places in Personalized Info when it has them
+            val = personal.resolve(eid, label, g, household.is_member(eid, label)) or g
+            logging.debug(f"{label}: guessed {g!r} from the time of day, shown as {val!r}")
         elif household.load()["places"] and isinstance(val, str):
             zid = await zone_id_for(s, val)
             if zid:
@@ -1320,6 +1321,16 @@ async def handle_post_household(request):
 async def handle_get_guess(request):
     return web.json_response(guess.load())
 
+async def handle_get_guess_places(request):
+    """For each device, the places Personalized Info has linked to that person (work, home, school...), so the
+    Guessed places page can offer them."""
+    out = {}
+    for d in load_devices():
+        eid = (d.get("entity_id") or "").strip().lower()
+        if eid:
+            out[eid] = personal.places_for(eid, d.get("label"))
+    return web.json_response(out)
+
 async def handle_post_guess(request):
     guess.save(await request.json())
     logging.info("Updated guessed locations via Web UI")
@@ -1640,6 +1651,7 @@ def add_routes(app):
     r.add_post('/api/hub/household', handle_post_household)
     r.add_get('/api/hub/zones', handle_get_zones)
     r.add_get('/api/hub/guess', handle_get_guess)
+    r.add_get('/api/hub/guess_places', handle_get_guess_places)
     r.add_post('/api/hub/guess', handle_post_guess)
     r.add_get('/api/hub/guests', handle_get_guests)
     r.add_post('/api/hub/guests', handle_post_guests)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.17.0 - 2026-12-06
+
+- **Guessed places now use Personalized Info.** Type a word like `work`, `home` or `school` for a person and, if that person has a place linked under that name in Personalized Info (People tab, Places), the sensor shows that place's real name instead of the bare word. Typing a place's own name works too.
+  - The place box on Guessed places offers each person's linked places as you type, and says what it found underneath ("their work is Piedmont Hospital").
+  - If the place has a Home Assistant zone with household and guest names set on the Household tab, those names are used, so it stays consistent with the rest of the sensor.
+  - Anything that is not one of their places is shown exactly as typed, so nothing you already set up changes. Guessed places still never count as being home.
+  - Reads Personalized Info's saved files (read only). People are matched by the Home Assistant person or phone entity linked to them there, or by name.
+
 ## 3.16.3 - 2026-12-06
 
 - **Guessed places: each person is now a dropdown.** Tap a person's name to open or close their times. Everyone starts collapsed, with the number of times shown under the name. Adding a time or a person opens their card for you.

@@ -768,8 +768,8 @@ async function api(path,body){
   return j;
 }
 async function loadLoc(){
-  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests","api/hub/zones","api/hub/guess"].map(u=>api(u)));
-  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5],zones:r[6],guess:r[7]};
+  const r=await Promise.all(["api/hub/settings","api/hub/devices","api/hub/trackers","api/hub/card","api/hub/household","api/hub/guests","api/hub/zones","api/hub/guess","api/hub/guess_places"].map(u=>api(u)));
+  loc={settings:r[0],devices:r[1],trackers:r[2],card:r[3],household:r[4],guests:r[5],zones:r[6],guess:r[7],gplaces:r[8]||{}};
   loc.household.pl=Object.entries(loc.household.places||{}).map(([zone,v])=>({zone,household:v.household||"",guest:v.guest||""}));
 }
 async function loadArr(){arr=await api("api/hub/arrivals")}
@@ -895,13 +895,20 @@ function guestsV(){
   return `<div class="card"><div class="bd" style="border:0"><b>Extra guests</b>${fld("Text helper",sel("loc.household.guest_entity",opts,h.guest_entity),"A Text helper (input_text) that holds the names. Make one under Settings, Devices & services, Helpers.")}${box}</div></div>`;
 }
 /* ---------- Location: guessed places by time ---------- */
+function guessHint(r){
+  const mine=loc.gplaces[r.person]||[],t=(r.place||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,""),
+    hit=mine.find(x=>x.label.toLowerCase().replace(/[^a-z0-9]+/g,"_")===t||x.name.toLowerCase().replace(/[^a-z0-9]+/g,"_")===t);
+  if(hit)return `Found in Personalized Info: their ${esc(hit.label)} is ${esc(hit.name)}${hit.address?" ("+esc(hit.address)+")":""}. The sensor shows ${esc(hit.name)}.`;
+  return mine.length?`Type work, home or any of their places from Personalized Info (${mine.map(x=>esc(x.label)).join(", ")}) and the sensor shows that place. Anything else is shown as typed.`
+    :"The text the sensor shows, for example Work or School. Link places to this person in Personalized Info (People tab, Places) and typing work or home will use them.";
+}
 function guessV(){
   const people=loc.devices.filter(d=>(d.entity_id||"").trim()).map(d=>[d.entity_id.trim().toLowerCase(),d.label||d.entity_id]);
   const nm=id=>(people.find(p=>p[0]===id)||[0,id])[1],R=loc.guess.rules,order=[...new Set(R.map(r=>r.person).filter(Boolean))];
   const row=(r,i)=>`<div class="gr" style="border-top:1px solid rgba(255,255,255,.12);margin-top:12px;padding-top:12px">
     <div class="btns">${DAYS.map((n,d)=>`<button class="b" data-act="gday" data-i="${i}" data-d="${d}">${r.days.includes(d)?"✓ ":""}${n}</button>`).join("")}</div>
     <div class="row">${fld("From",inp(`loc.guess.rules.${i}.from`,r.from,"time"))}${fld("Until",inp(`loc.guess.rules.${i}.to`,r.to,"time"))}</div>
-    ${fld("Guess they are at",inp(`loc.guess.rules.${i}.place`,r.place,"text",'placeholder="Work"'),"The text the sensor shows, for example Work or School.")}
+    ${fld("Guess they are at",inp(`loc.guess.rules.${i}.place`,r.place,"text",`placeholder="Work" list="gp${i}"`)+`<datalist id="gp${i}">${(loc.gplaces[r.person]||[]).map(x=>`<option value="${esc(x.label)}">${esc(x.name)}</option>`).join("")}</datalist>`,guessHint(r))}
     <div class="hd" style="padding:12px 0 0;cursor:default"><b>Only when there is no location<small>On: used only when they show as Away or unknown. Off: used any time they are away from home, even if a town is known.</small></b>${sw(`loc.guess.rules.${i}.only_unknown`,r.only_unknown)}</div>
     <div class="btns"><button class="b del" data-act="delg" data-i="${i}">Remove this time</button></div></div>`;
   const left=people.filter(p=>!order.includes(p[0]));
