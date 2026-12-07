@@ -773,6 +773,7 @@ let ROLES = {}, ENTS = [], LIVE = {status: {}, birthdays: [], birthdays_text: ''
 const BIRTHDAY_KEYS = ['birthday', 'dob', 'date_of_birth', 'birth_date', 'birthdate'];
 const HOME_FIELDS = /^(home|home_?(location|address|town|city|area)|address|lives_?(in|at)?|residence)$/;
 let adding = false, newName = '';
+let importing = false, importSel = {};   // Places tab: "Import from zones" panel (zone id -> kind, only for ticked zones)
 const open = new Set();
 // Keys with their own editor. They are hidden in the plain fields and can't be added by hand.
 const RESERVED = {
@@ -1743,11 +1744,74 @@ function places() {
         h('button', {className: 'pri', textContent: 'Business', onclick: () => pick('business')}),
         h('button', {className: 'ghost', textContent: 'Cancel', onclick: () => { adding = false; newName = ''; draw(); }})),
       h('div', {className: 'meta', textContent: 'Each one starts with fields that fit. Leave anything blank and it stays out of the sensor. You can still add or remove fields after.'})));
+  } else if (importing) {
+    f.append(zoneImportPanel());
   } else {
     f.append(h('div', {className: 'row'},
-      h('button', {className: 'ghost', textContent: '+ Add place', onclick: () => { adding = true; draw(); }})));
+      h('button', {className: 'ghost', textContent: '+ Add place', onclick: () => { adding = true; draw(); }}),
+      ' ',
+      h('button', {className: 'ghost', textContent: '⬇ Import from zones', onclick: () => { importing = true; importSel = {}; draw(); }})));
   }
   return f;
+}
+
+/* ---------- Places: import places from Home Assistant zones ---------- */
+function zoneImportPanel() {
+  const linked = new Set(Object.values(D.places).map(pl => pl && pl.zone).filter(Boolean));
+  const zs = ENTS.filter(e => e.id.startsWith('zone.') && !linked.has(e.id));
+  const kindFor = z => importSel[z.id] || null;
+  const close = () => { importing = false; importSel = {}; draw(); };
+  const panel = h('div', {className: 'panel'});
+  panel.append(h('label', {textContent: 'Import places from your Home Assistant zones'}));
+  if (!ENTS.length) {
+    panel.append(h('div', {className: 'meta', textContent: 'Zones haven\'t loaded yet. Give it a few seconds and try again.'}));
+  } else if (!zs.length) {
+    panel.append(h('div', {className: 'meta', textContent: ENTS.some(e => e.id.startsWith('zone.'))
+      ? 'Every zone already has a place.' : 'No zones found in Home Assistant. Make one with Zone Creator first.'}));
+  } else {
+    panel.append(h('div', {className: 'meta', textContent: 'Tick the zones you want. Each one becomes a place, already linked to its zone. Zones that already have a place aren\'t listed.'}));
+    const count = h('div', {className: 'meta'});
+    const upd = () => { const n = Object.keys(importSel).length; count.textContent = n ? n + ' selected' : 'Nothing selected yet.'; go.disabled = !n; };
+    const go = h('button', {className: 'pri', textContent: 'Import selected', onclick: () => {
+      const picked = zs.filter(z => importSel[z.id]);
+      let made = 0;
+      for (const z of picked) {
+        const name = String(z.name || z.id).trim() || z.id;
+        const base = slug(name) || slug(z.id.slice(5)) || 'place';
+        let key = base, i = 2;
+        while (D.places[key]) key = base + '_' + i++;
+        D.places[key] = Object.assign({name}, TEMPLATES[importSel[z.id]](), {zone: z.id});
+        open.add('p' + key); made++;
+      }
+      importing = false; importSel = {};
+      touch(); draw();
+      status('Added ' + made + ' place' + (made === 1 ? '' : 's') + '. Fill in the details, then Save.', 'warn');
+    }});
+    const rows = h('div');
+    for (const z of zs) {
+      const cb = h('input', {type: 'checkbox', style: 'width:auto;margin-right:10px'});
+      cb.checked = !!importSel[z.id];
+      const sel = h('select', {style: 'width:auto;margin-left:auto'},
+        h('option', {value: 'residence', textContent: 'Private residence'}),
+        h('option', {value: 'business', textContent: 'Business'}));
+      sel.value = importSel[z.id] || (z.id === 'zone.home' ? 'residence' : 'business');
+      sel.onchange = () => { if (cb.checked) importSel[z.id] = sel.value; };
+      cb.onchange = () => { if (cb.checked) importSel[z.id] = sel.value; else delete importSel[z.id]; upd(); };
+      rows.append(h('label', {style: 'display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line,#2a2a2a)'},
+        cb, h('span', {textContent: z.name === z.id ? z.id : z.name + '  (' + z.id + ')'}), sel));
+      z._cb = cb; z._sel = sel;
+    }
+    const all = h('button', {className: 'ghost', textContent: 'Select all', onclick: () => {
+      for (const z of zs) { z._cb.checked = true; importSel[z.id] = z._sel.value; }
+      upd();
+    }});
+    panel.append(rows, count, h('div', {className: 'add'}, go, all,
+      h('button', {className: 'ghost', textContent: 'Cancel', onclick: close})));
+    upd();
+    return panel;
+  }
+  panel.append(h('div', {className: 'add'}, h('button', {className: 'ghost', textContent: 'Close', onclick: close})));
+  return panel;
 }
 
 /* ---------- Music tab (the only place music is edited) ---------- */

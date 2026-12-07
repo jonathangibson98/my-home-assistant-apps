@@ -97,6 +97,8 @@ The **Quick add** buttons add fields other add-ons and AI prompts can use: nickn
 
 ## Places and zones
 
+To add several places at once, tap **Import from zones** on the **Places** tab, tick the zones you want and pick **Private residence** or **Business** for each. Each one becomes a place already linked to its zone (zones that already have a place aren't listed).
+
 Open a place on the **Places** tab and set its **Home Assistant zone** (or tap **Find matching zone**). Then, for anyone linked to their `person` on the People tab:
 
 - their status says where they are by the place's name and what it is to them, for example **at Office (work)** or **at Our House (home)**

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+
+Import places from Home Assistant zones.
+
+- **Import from zones** button on the Places tab, next to **+ Add place**. It lists your Home Assistant zones (zones that already have a place are left out). Tick the ones you want, choose **Private residence** or **Business** for each, and tap **Import selected**. Every ticked zone becomes a place named after the zone and already linked to it, so you only fill in the details. Nothing is saved until you tap Save.
+
 ## 1.7.0
 
 Custom icons in the picture picker.
