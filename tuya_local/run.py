@@ -581,6 +581,7 @@ async def index(r):
 CI_FILE = os.environ.get("CI_KEYS_FILE", "/tmp/ci_keys.json")
 CI_SAVED = os.path.join(DATA_DIR, "ci_plugs.json")
 CI_PORT = 8080
+CI_LOG = "/tmp/ci_proxy.log"
 CI_MINUTES = 30
 ci = {"proc": None, "until": 0.0}
 
@@ -604,6 +605,16 @@ def ci_stop():
             p.wait(5)
         except subprocess.TimeoutExpired:
             p.kill()
+
+
+def ci_why():
+    """The last thing the proxy said before it quit."""
+    try:
+        with open(CI_LOG, errors="replace") as f:
+            lines = [x.strip() for x in f if x.strip()]
+    except OSError:
+        lines = []
+    return lines[-1][:200] if lines else "it quit without saying why."
 
 
 def lan_ip():
@@ -713,13 +724,16 @@ async def post_ci_start(r):
     if not ci_running():
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci_capture.py")
         env = dict(os.environ, CI_KEYS_FILE=CI_FILE)
-        ci["proc"] = subprocess.Popen([exe, "-q", "--listen-port", str(CI_PORT), "--set", "confdir=/tmp/mitm", "-s", script], env=env,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(CI_LOG, "w") as out:  # kept so a failed start can say why
+            ci["proc"] = subprocess.Popen([exe, "-q", "--listen-port", str(CI_PORT), "--set", "confdir=/tmp/mitm", "-s", script], env=env,
+                                          stdout=out, stderr=subprocess.STDOUT)
     ci["until"] = time.time() + CI_MINUTES * 60
     time.sleep(1)
     if ci["proc"].poll() is not None:
         ci["proc"] = None
-        return web.json_response({"ok": False, "error": "The capture proxy would not start. Is port %d already in use?" % CI_PORT}, status=500)
+        why = ci_why()
+        log("Capture proxy would not start:", why)
+        return web.json_response({"ok": False, "error": "The capture proxy would not start: " + why}, status=500)
     return web.json_response({"ok": True})
 
 
@@ -738,7 +752,10 @@ async def get_state(r):
     devs = sorted((device_view(d) for d in store.d["devices"].values()), key=lambda x: x["name"].lower())
     return web.json_response({"devices": devs, "signed_in": bool(a), "user_code": (a or {}).get("user_code", ""),
                               "scan": hub.scan, "mqtt": TEST or (hub.client is not None and hub.client.is_connected()),
-                              "wallpaper": OPT.get("wallpaper", "")})
+                              "wallpaper": OPT.get("wallpaper", ""),
+                              # connected Cloud Intelligence plugs for the Devices tab (no codes in here)
+                              "ci": [{k: p.get(k) for k in ("id", "name", "deviceName", "ip", "state", "error", "on")}
+                                     for p in plugs.view() if p["connected"]]})
 
 
 async def post_scan(r):

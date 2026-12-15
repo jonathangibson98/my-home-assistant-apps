@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1
+
+- Fixed **Start capture** failing with "Is port 8080 already in use?". The port was fine: the capture tool crashes on Alpine 3.25, so the add-on is back on 3.24. A failed start now shows the real reason.
+- Connected Cloud Intelligence plugs now have their own section on the **Devices** tab, with On and Off.
+
 ## 1.5.0
 
 - **Cloud Intelligence plugs connect right here**: tap **Connect** on a saved plug and it shows up in Home Assistant as a switch. No separate integration needed.

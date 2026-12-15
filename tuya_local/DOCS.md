@@ -46,7 +46,7 @@ If the account has no data point list for a device (or you added it by hand), th
 
 **Get the codes.** On the **Cloud Intelligence** tab tap **Start capture**, set your phone's Wi-Fi proxy to the server and port shown, install and trust the certificate from http://mitm.it, then open the Cloud Intelligence app and tap into each plug. The plugs appear on the page and are saved. Press **Stop capture**, turn the phone's proxy off and delete the certificate profile. The capture stops by itself after 30 minutes. You can also use **Add a plug by hand**.
 
-**Connect.** Name the plug and tap **Connect**. It appears in Home Assistant as a switch under **Local Devices**, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
+**Connect.** Name the plug and tap **Connect**. It shows on the **Devices** tab and appears in Home Assistant as a switch under **Local Devices**, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
 
 **Codes and settings.** The IP address is found automatically; type it only if the plug is not found. You can change how often the plug is checked (3 to 300 seconds). If a plug starts rejecting its codes, capture it again: the new codes are picked up on their own.
 

@@ -753,6 +753,12 @@ function errBox(d) {
   return h('div', {className: bits.length && d.state !== 'connecting' ? 'err' : '', 'data-err': d.id}, ...bits);
 }
 function patch() {
+  for (const p of S.ci || []) {
+    const c = document.querySelector('[data-chip="ci-' + p.id + '"]');
+    if (c) c.replaceWith(ciChip(p));
+    const e = document.querySelector('[data-err="ci-' + p.id + '"]');
+    if (e) e.replaceWith(ciErr(p));
+  }
   for (const d of S.devices) {
     const c = document.querySelector('[data-chip="' + d.id + '"]');
     if (c) { c.className = 'chip ' + d.state; c.textContent = STATE[d.state] || d.state; }
@@ -861,16 +867,38 @@ function deviceCard(d) {
       ents),
     vacuumPanel(d), settings(d));
 }
+function ciChip(p) {
+  const txt = STATE[p.state] + (p.state === 'online' ? (p.on ? ' · On' : ' · Off') : '');
+  return h('span', {className: 'chip ' + p.state, 'data-chip': 'ci-' + p.id, textContent: txt});
+}
+function ciErr(p) { return h('div', {className: p.error ? 'err' : '', 'data-err': 'ci-' + p.id}, ...(p.error ? [h('span', {textContent: p.error})] : [])); }
+function ciCard(p) {
+  const act = async (path, body) => { const r = await api(path, body); if (r.error) alert(r.error); setTimeout(load, 500); };
+  return h('div', {className: 'card'},
+    h('div', {className: 'hd'}, h('b', {textContent: p.name || p.deviceName || 'Plug'}), ciChip(p)),
+    ciErr(p),
+    p.ip ? h('div', {className: 'meta', textContent: p.ip}) : null,
+    h('div', {className: 'row'},
+      h('button', {className: 'sm', textContent: 'On', onclick: () => act('ci/power', {id: p.id, on: true})}),
+      h('button', {className: 'sm', textContent: 'Off', onclick: () => act('ci/power', {id: p.id, on: false})}),
+      h('button', {className: 'sm', textContent: 'Settings', onclick: () => go('ci')})));
+}
 function devicesView() {
   const v = h('div');
   if (!S.mqtt) v.append(h('div', {className: 'banner', textContent: 'The MQTT broker is not connected, so Home Assistant entities cannot be created yet. Start the Mosquitto broker add-on and restart this one.'}));
-  if (!S.devices.length) {
+  const ci = S.ci || [];
+  if (!S.devices.length && !ci.length) {
     v.append(h('div', {className: 'card'}, h('b', {textContent: 'No devices yet'}),
       h('p', {className: 'note', textContent: 'Fastest way: bring in the devices you already set up in LocalTuya, then sign in to Tuya to refresh their keys.'}),
       h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Go to Account', onclick: () => go('account')}), h('button', {textContent: 'Find devices on the network', onclick: () => go('find')}))));
-  } else {
+  } else if (S.devices.length) {
+    if (ci.length) v.append(h('h2', {textContent: 'Tuya devices'}));
     v.append(h('p', {className: 'note', textContent: 'Each device talks to Home Assistant directly over your network. Tap a status for details, or Check connection to find out what is wrong.'}));
     S.devices.forEach(d => v.append(deviceCard(d)));
+  }
+  if (ci.length) {
+    v.append(h('h2', {textContent: 'Cloud Intelligence plugs'}));
+    ci.forEach(p => v.append(ciCard(p)));
   }
   return v;
 }
