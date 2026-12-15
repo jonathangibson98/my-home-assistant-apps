@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- **Cloud Intelligence plugs connect right here**: tap **Connect** on a saved plug and it shows up in Home Assistant as a switch. No separate integration needed.
+- The plug's IP address is found automatically, and found again if it changes.
+- Add a plug by hand, set how often it is checked, and turn it on or off from the page.
+
 ## 1.4.0
 
 - **Cloud Intelligence plugs are now saved**: captured codes stay on the page after you stop the capture or restart the add-on. Name each plug so you know which is which, or delete it. **Stop and clear** is now **Stop capture**.
