@@ -8,7 +8,7 @@ Tracks the Apple devices you pick, from as many iCloud accounts as you want, and
 ## Use
 1. Start the add-on and open **iCloud Lite** in the sidebar.
 2. Add an Apple ID + password.
-3. Type the 6-digit code Apple sends to your trusted device.
+3. Type the 6-digit code Apple sends to your trusted device. Nothing popped up? Tap **Text me a code**.
 4. Tick the devices to track and set the update interval, then **Save**.
 5. Repeat for any other Apple ID.
 

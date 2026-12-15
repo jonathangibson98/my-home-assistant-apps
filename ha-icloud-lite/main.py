@@ -101,6 +101,7 @@ class Account:
         self.devices = {}  # device_id -> name (everything on the account)
         self.info = {}  # device_id -> latest data
         self.next_login = 0.0
+        self.code_wait_until = 0.0  # stops double taps from hammering Apple
         self.next_poll = 0.0
         self.last_ok = None
         self.discovered = set()
@@ -166,10 +167,51 @@ class Account:
             log.warning("%s: %s", self.tag, self.message)
 
     def send_code(self):
+        """Ask Apple to push a code to trusted devices; text it if the push is refused."""
         try:
-            self.api.request_2fa_code()
+            if self.api.request_2fa_code():
+                if self.api.two_factor_delivery_method == "sms":
+                    self.message = "Apple texted a code to your trusted phone number."
+                else:
+                    self.message = "Code sent to your Apple devices. No pop-up? Tap Text me a code."
+                return
         except Exception as err:  # noqa: BLE001
-            log.warning("%s: couldn't request 2FA code: %s", self.tag, err)
+            log.warning("%s: couldn't push a 2FA code (%s), trying a text message", self.tag, err)
+        self.text_code()
+
+    def text_code(self):
+        """Have Apple text the code to the trusted phone number."""
+        try:
+            # pyicloud only texts on its own for some accounts, so call its SMS request directly
+            self.api._request_sms_2fa_code()
+        except Exception as err:  # noqa: BLE001
+            self.message = f"Apple wouldn't send a code: {str(err)[:200] or type(err).__name__}"
+            log.warning("%s: couldn't text a 2FA code: %s", self.tag, err)
+            return
+        self.message = "Apple texted a code to your trusted phone number."
+        log.info("%s: 2FA code requested by text message", self.tag)
+
+    def new_code(self, sms=False):
+        """Sign in from scratch and request a fresh code.
+
+        pyicloud ignores repeat requests while one is pending, and Apple answers 403
+        to a stale saved session, so both are thrown away first.
+        """
+        if time.time() < self.code_wait_until:
+            self.message = "Just asked Apple for a code. Wait 30 seconds before asking again."
+            return
+        self.code_wait_until = time.time() + 30
+        if self.api is not None:
+            try:
+                session = self.api.session
+                for path in (session.session_path, session.cookiejar_path):
+                    Path(path).unlink(missing_ok=True)
+            except Exception as err:  # noqa: BLE001
+                log.warning("%s: couldn't clear the saved Apple session: %s", self.tag, err)
+        self.api = None
+        self.login()  # asks for a pushed code when Apple wants 2FA
+        if sms and self.status == "needs_2fa":
+            self.text_code()
 
     def verify(self, code):
         try:
@@ -177,7 +219,7 @@ class Account:
             if ok and not self.api.is_trusted_session:
                 self.api.trust_session()
         except Exception as err:  # noqa: BLE001
-            self.message = f"Code check failed: {err}"
+            self.message = f"Code check failed: {err}. Tap Send a new code or Text me a code."
             log.warning("%s: 2FA code check failed: %s", self.tag, err)
             return
         if ok:
@@ -1237,6 +1279,7 @@ def render_account(acct, zones=()):
             "<input type='text' name='code' inputmode='numeric' placeholder='6-digit code' autocomplete='off'>"
             "<button>Verify</button></form>"
             f"<form method='post' action='resend'>{hidden}<button class='grey'>Send a new code</button></form>"
+            f"<form method='post' action='sms'>{hidden}<button class='grey'>Text me a code</button></form>"
         )
     elif acct.status == "error":
         out.append(f"<form method='post' action='retry'>{hidden}<button class='grey'>{'Retry anyway (can extend the block)' if acct.throttle_count else 'Retry login'}</button></form>")
@@ -1443,8 +1486,15 @@ def build_web(app_state):
     @routes.post("/resend")
     async def resend(request):
         _, acct = await get_acct(request)
-        if acct and acct.api:
-            await app_state.run_blocking(acct, acct.send_code)
+        if acct:
+            await app_state.run_blocking(acct, acct.new_code)
+        return go(acct.id if acct else None)
+
+    @routes.post("/sms")
+    async def sms(request):
+        _, acct = await get_acct(request)
+        if acct:
+            await app_state.run_blocking(acct, acct.new_code, True)
         return go(acct.id if acct else None)
 
     @routes.post("/adddevice")
