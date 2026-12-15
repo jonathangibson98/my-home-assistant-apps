@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.2 - 2026-12-14
+
+- Fixed 2FA codes never arriving (Apple 403). **Send a new code** now signs in from scratch, and falls back to a text message if Apple refuses the push.
+- New **Text me a code** button.
+- pyicloud 2026.12.2.
+
 ## 2.9.1 - 2026-11-17
 
 - With `ai_task_entity` empty, Ask AI uses your **default AI** picked in Personalized Info (`select.default_ai_task`).
