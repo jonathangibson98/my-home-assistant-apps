@@ -7,7 +7,7 @@ Finds your Tuya (Smart Life) devices on your network, tells you why one stopped 
 - **Find**: lists every Tuya device that announces itself on your network, with its IP address and protocol version. Saved devices follow their IP address when it changes.
 - **Check connection**: a step by step test for one device that says in plain words what is wrong, and fixes the protocol version and IP address when it can.
 - **Keys without a developer account**: sign in with a QR code from the Smart Life / Tuya Smart app to fetch every device's local key and data points.
-- **Cloud Intelligence codes**: a short-lived capture tab that shows the keys Cloud Intelligence plugs need.
+- **Cloud Intelligence plugs**: captures their codes, then controls them over your network as switches in Home Assistant.
 - **Import from LocalTuya**: brings in the devices, IP addresses, keys and entities saved in LocalTuya.
 - **Local control**: protocol 3.1 to 3.5 with automatic detection and automatic reconnects.
 

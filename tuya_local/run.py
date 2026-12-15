@@ -20,6 +20,7 @@ import tinytuya
 from tinytuya import scanner as tt_scanner
 from aiohttp import web
 
+import ci_plugs
 import tuya_cloud as C
 import tuya_model as M
 
@@ -228,6 +229,7 @@ class Hub:
         cl.subscribe([(f"{BASE}/+/+/set", 1), ("homeassistant/status", 1)])
         self.publish(f"{BASE}/status", "online")
         self.republish_all()
+        plugs.republish_all()
         log("MQTT connected")
 
     def on_message(self, cl, ud, msg):
@@ -235,9 +237,14 @@ class Hub:
         if msg.topic == "homeassistant/status":
             if payload == "online":
                 self.republish_all()
+                plugs.republish_all()
             return
         parts = msg.topic.split("/")
-        if len(parts) == 4 and parts[0] == BASE and parts[3] in ("set", "fan"):
+        if len(parts) == 4 and parts[0] == BASE and parts[1].startswith("ci_") and parts[3] == "set":
+            ok, why = plugs.command_topic(parts[1], payload)
+            if not ok:
+                log("Command not sent:", why)
+        elif len(parts) == 4 and parts[0] == BASE and parts[3] in ("set", "fan"):
             ok, why = self.command(parts[1], parts[2], ("fan:" + payload) if parts[3] == "fan" else payload)
             if not ok:
                 log("Command not sent:", why)
@@ -618,64 +625,85 @@ def ci_keys():
         return []
 
 
-def ci_saved():
-    try:
-        with open(CI_SAVED) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return []
-
-
-def ci_write(path, plugs):
-    tmp = path + ".new"
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump(plugs, f)
-    os.replace(tmp, path)
+plugs = ci_plugs.Plugs(CI_SAVED, hub.publish, log, BASE)
 
 
 def ci_merge():
     """Keep every captured plug. A newer capture updates the codes but never the name you typed."""
-    saved = ci_saved()
-    by_id = {p["deviceName"] or p["accessKey"]: p for p in saved}
-    changed = False
-    for k in ci_keys():
-        pid = k["deviceName"] or k["accessKey"]
-        p = by_id.get(pid)
-        if p is None:
-            p = by_id[pid] = {"id": pid, "name": ""}
-            saved.append(p)
-        new = {x: k[x] or p.get(x, "") for x in ("deviceName", "accessKey", "accessToken", "productKey")}
-        if any(p.get(x) != v for x, v in new.items()):
-            p.update(new)
-            changed = True
-    if changed:
-        ci_write(CI_SAVED, saved)
+    with plugs.lock:
+        saved = plugs.load()
+        by_id = {p["deviceName"] or p["accessKey"]: p for p in saved}
+        changed = False
+        for k in ci_keys():
+            pid = k["deviceName"] or k["accessKey"]
+            p = by_id.get(pid)
+            if p is None:
+                p = by_id[pid] = {"id": pid, "name": ""}
+                saved.append(p)
+            new = {x: k[x] or p.get(x, "") for x in ci_plugs.CODES}
+            if any(p.get(x) != v for x, v in new.items()):
+                p.update(new)
+                changed = True
+                if p.get("connected"):
+                    plugs.wake(p["id"])
+        if changed:
+            plugs.write(saved)
     return saved
 
 
 async def post_ci_name(r):
     body = await r.json()
-    saved = ci_saved()
-    for p in saved:
-        if p["id"] == body.get("id"):
-            p["name"] = str(body.get("name", "")).strip()[:60]
-            ci_write(CI_SAVED, saved)
-            return web.json_response({"ok": True})
-    return web.json_response({"ok": False, "error": "That plug is not saved any more."}, status=404)
+    p = plugs.update(body.get("id"), name=str(body.get("name", "")).strip()[:60])
+    if not p:
+        return web.json_response({"ok": False, "error": "That plug is not saved any more."}, status=404)
+    if p.get("connected"):
+        plugs.publish_discovery(p)
+    return web.json_response({"ok": True})
 
 
 async def post_ci_delete(r):
     pid = (await r.json()).get("id")
     if os.path.exists(CI_FILE):  # or the running capture would bring it straight back
-        ci_write(CI_FILE, [k for k in ci_keys() if (k["deviceName"] or k["accessKey"]) != pid])
-    ci_write(CI_SAVED, [p for p in ci_saved() if p["id"] != pid])
+        plugs.write([k for k in ci_keys() if (k["deviceName"] or k["accessKey"]) != pid], CI_FILE)
+    plugs.delete(pid)
     return web.json_response({"ok": True})
+
+
+def ci_reply(error):
+    return web.json_response({"ok": not error, "error": error}, status=400 if error else 200)
+
+
+async def post_ci_add(r):
+    return ci_reply(plugs.add(await r.json()))
+
+
+async def post_ci_connect(r):
+    b = await r.json()
+    return ci_reply(plugs.connect(b.get("id"), bool(b.get("connected"))))
+
+
+async def post_ci_power(r):
+    b = await r.json()
+    ok, why = plugs.command(b.get("id"), bool(b.get("on")))
+    return ci_reply("" if ok else why)
+
+
+async def post_ci_settings(r):
+    b = await r.json()
+    try:
+        interval = max(3, min(300, int(b.get("interval") or ci_plugs.DEFAULT_INTERVAL)))
+    except ValueError:
+        return ci_reply("Type the number of seconds, from 3 to 300.")
+    if not plugs.update(b.get("id"), ip=str(b.get("ip") or "").strip(), interval=interval):
+        return ci_reply("That plug is not saved any more.")
+    plugs.wake(b.get("id"))
+    return ci_reply("")
 
 
 async def get_ci(r):
     run = ci_running()
     return web.json_response({"running": run, "ip": lan_ip(), "port": CI_PORT, "minutes_left": max(0, int((ci["until"] - time.time()) / 60)) if run else 0,
-                              "available": bool(shutil.which("mitmdump")), "plugs": ci_merge()})
+                              "available": bool(shutil.which("mitmdump")), "plugs": (ci_merge(), plugs.view())[1]})
 
 
 async def post_ci_start(r):
@@ -1027,6 +1055,7 @@ async def get_debug(r):
 async def start_bg(app):
     hub.start_mqtt()
     hub.start_all()
+    plugs.start_all()
     threading.Thread(target=hub.housekeeping, daemon=True).start()
 
 
@@ -1038,6 +1067,10 @@ app.router.add_post("/api/ci/start", post_ci_start)
 app.router.add_post("/api/ci/stop", post_ci_stop)
 app.router.add_post("/api/ci/name", post_ci_name)
 app.router.add_post("/api/ci/delete", post_ci_delete)
+app.router.add_post("/api/ci/add", post_ci_add)
+app.router.add_post("/api/ci/connect", post_ci_connect)
+app.router.add_post("/api/ci/power", post_ci_power)
+app.router.add_post("/api/ci/settings", post_ci_settings)
 app.router.add_post("/api/scan", post_scan)
 app.router.add_post("/api/device", post_device)
 app.router.add_get("/api/device", get_device)
