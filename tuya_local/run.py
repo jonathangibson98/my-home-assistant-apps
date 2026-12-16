@@ -582,6 +582,7 @@ CI_FILE = os.environ.get("CI_KEYS_FILE", "/tmp/ci_keys.json")
 CI_SAVED = os.path.join(DATA_DIR, "ci_plugs.json")
 CI_PORT = 8080
 CI_LOG = "/tmp/ci_proxy.log"
+CI_STATS = "/tmp/ci_stats.json"
 CI_MINUTES = 30
 ci = {"proc": None, "until": 0.0}
 
@@ -626,6 +627,14 @@ def lan_ip():
         return ""
     finally:
         s.close()
+
+
+def ci_stats():
+    try:
+        with open(CI_STATS) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"clients": 0, "requests": 0, "tls_failed": 0, "hosts": [], "codes": 0}
 
 
 def ci_keys():
@@ -714,7 +723,7 @@ async def post_ci_settings(r):
 async def get_ci(r):
     run = ci_running()
     return web.json_response({"running": run, "ip": lan_ip(), "port": CI_PORT, "minutes_left": max(0, int((ci["until"] - time.time()) / 60)) if run else 0,
-                              "available": bool(shutil.which("mitmdump")), "plugs": (ci_merge(), plugs.view())[1]})
+                              "available": bool(shutil.which("mitmdump")), "stats": ci_stats(), "plugs": (ci_merge(), plugs.view())[1]})
 
 
 async def post_ci_start(r):
@@ -723,7 +732,11 @@ async def post_ci_start(r):
         return web.json_response({"ok": False, "error": "The capture tool (mitmproxy) is not installed in this add-on build."}, status=500)
     if not ci_running():
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci_capture.py")
-        env = dict(os.environ, CI_KEYS_FILE=CI_FILE)
+        try:
+            os.remove(CI_STATS)  # counts start again with each capture
+        except OSError:
+            pass
+        env = dict(os.environ, CI_KEYS_FILE=CI_FILE, CI_STATS_FILE=CI_STATS)
         with open(CI_LOG, "w") as out:  # kept so a failed start can say why
             ci["proc"] = subprocess.Popen([exe, "-q", "--listen-port", str(CI_PORT), "--set", "confdir=/tmp/mitm", "-s", script], env=env,
                                           stdout=out, stderr=subprocess.STDOUT)

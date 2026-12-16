@@ -13,7 +13,7 @@
 3. **Find tab, Scan now**: devices on your network show up with their IP address. Saved devices get their IP address updated.
 4. **Devices tab**: each device connects by itself. Open *Entities in Home Assistant* to rename an entity or hide one you do not want. The *On / Off* buttons let you test a switch or light.
 
-All entities appear under one Home Assistant device called **Local Devices** (Settings → Devices). Each entity's name starts with its Tuya device's name, so rename the device on its Settings panel *before* you rely on the entity IDs. Renaming later changes the display name; Home Assistant keeps the old entity ID.
+Each Tuya device appears as its own Home Assistant device (Settings → Devices), so you can give it an area. Each entity's name starts with its Tuya device's name, so rename the device on its Settings panel *before* you rely on the entity IDs. Renaming later changes the display name; Home Assistant keeps the old entity ID.
 
 ## When a device will not connect
 
@@ -46,7 +46,7 @@ If the account has no data point list for a device (or you added it by hand), th
 
 **Get the codes.** On the **Cloud Intelligence** tab tap **Start capture**, set your phone's Wi-Fi proxy to the server and port shown, install and trust the certificate from http://mitm.it, then open the Cloud Intelligence app and tap into each plug. The plugs appear on the page and are saved. Press **Stop capture**, turn the phone's proxy off and delete the certificate profile. The capture stops by itself after 30 minutes. You can also use **Add a plug by hand**.
 
-**Connect.** Name the plug and tap **Connect**. It shows on the **Devices** tab and appears in Home Assistant as a switch under **Local Devices**, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
+**Connect.** Name the plug and tap **Connect**. It shows on the **Devices** tab and appears in Home Assistant as a switch on its own device, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
 
 **Codes and settings.** The IP address is found automatically; type it only if the plug is not found. You can change how often the plug is checked (3 to 300 seconds). If a plug starts rejecting its codes, capture it again: the new codes are picked up on their own.
 

@@ -417,7 +417,7 @@ def discovery(dev, ent, base="tuya_local"):
     tbase = f"{base}/{did}/{eid}"
     p = ent["platform"]
     dname = str(dev.get("name") or did)
-    # every entity lives under ONE Home Assistant device, so the Tuya device's name goes in front of the entity's name
+    # every Tuya device is its own Home Assistant device (so it can have an area); the device name goes in front of the entity's name
     words, dwords = set(re.findall(r"[a-z0-9]+", ent["name"].lower())), set(re.findall(r"[a-z0-9]+", dname.lower()))
     if ent["platform"] == "vacuum" or (words and words <= dwords):
         full = dname  # the entity's name only repeats the device's (Living Lamp / Living Room Lamp)
@@ -430,7 +430,7 @@ def discovery(dev, ent, base="tuya_local"):
         "state_topic": f"{tbase}/state",
         "availability": [{"topic": f"{base}/status"}, {"topic": f"{base}/{did}/available"}],
         "availability_mode": "all",
-        "device": {"identifiers": ["tuya_local_hub"], "name": "Local Devices", "manufacturer": "Tuya", "model": "Local control"},
+        "device": {"identifiers": [f"tuya_local_{did}"], "name": dname, "manufacturer": "Tuya", "model": "Local control"},
     }
     if p in ("switch", "number", "select", "light", "vacuum"):
         cfg["command_topic"] = f"{tbase}/set"

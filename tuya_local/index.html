@@ -987,6 +987,17 @@ function accountView() {
 
 // ---------- Cloud Intelligence codes ----------
 let ciTimer = null;
+function ciStatus(st) {
+  // plain words about what the capture has seen so far
+  let msg, bad = false;
+  if (!st.clients && !st.requests) { msg = 'Nothing has reached the capture yet. On your phone check the Wi-Fi proxy (Manual, the server and port above) and that you are on the same Wi-Fi as Home Assistant.'; bad = true; }
+  else if (st.tls_failed && !st.codes) { msg = 'Your phone is reaching the capture but refusing its certificate (' + st.tls_failed + ' times). Install it from http://mitm.it, then turn it on under Settings, General, About, Certificate Trust Settings.'; bad = true; }
+  else if (!st.codes) { msg = 'Your phone is connected (' + st.requests + ' requests). Now open the Cloud Intelligence app and tap into each plug. No codes seen yet.'; }
+  else msg = 'Found codes ' + st.codes + ' time(s). They are listed below under Saved plugs.';
+  const hosts = (st.hosts || []).join(', ');
+  return h('div', {}, h('p', {className: 'note' + (bad ? ' bad' : ''), textContent: msg}),
+    hosts ? h('p', {className: 'meta', textContent: 'Sites seen (! = certificate refused): ' + hosts, style: 'word-break:break-all'}) : null);
+}
 function ciView() {
   const v = h('div'), live = h('div');
   const step = (n, t) => h('li', {textContent: t});
@@ -1010,6 +1021,7 @@ function ciView() {
     else {
       kids.push(h('div', {className: 'card'}, h('div', {className: 'hd'}, h('b', {textContent: 'Capture is running'}), h('span', {className: 'chip online', textContent: j.minutes_left + ' min left'})),
         h('p', {className: 'note', textContent: 'On your phone, set the Wi-Fi proxy to Manual, Server ' + j.ip + ', Port ' + j.port + '.'}),
+        ciStatus(j.stats || {}),
         h('div', {className: 'row'}, h('button', {textContent: 'Stop capture', onclick: async () => { await api('ci/stop', {}); refresh(); }}))));
     }
     if (j.plugs.length) {

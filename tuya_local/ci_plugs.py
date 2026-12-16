@@ -141,8 +141,8 @@ class Plugs:
             "device_class": "outlet",
             "availability": [{"topic": f"{self.base}/status"}, {"topic": f"{self.base}/{tid}/available"}],
             "availability_mode": "all",
-            "device": {"identifiers": ["tuya_local_hub"], "name": "Local Devices", "manufacturer": "Tuya",
-                       "model": "Local control"}}))
+            "device": {"identifiers": [f"tuya_local_ci_{tid}"], "name": name, "manufacturer": "Cloud Intelligence",
+                       "model": "Smart plug"}}))
 
     def publish_status(self, plug):
         tid, info = topic_id(plug), self.info.get(plug["id"], {})

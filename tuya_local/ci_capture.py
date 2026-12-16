@@ -5,6 +5,7 @@ import json
 import os
 
 OUT = os.environ.get("CI_KEYS_FILE", "/tmp/ci_keys.json")
+STATS = os.environ.get("CI_STATS_FILE", "/tmp/ci_stats.json")
 
 
 def _maybe_json(value):
@@ -31,6 +32,39 @@ def find_keys(obj, context=None):
 
 
 class KeyCapture:
+    """Also counts what the phone sends, so the page can say whether the phone reaches the proxy, whether it trusts the
+    certificate, and which sites it talked to. Hosts only, never page contents."""
+    def __init__(self):
+        self.st = {"clients": 0, "requests": 0, "tls_failed": 0, "hosts": [], "codes": 0}
+
+    def _save(self):
+        try:
+            with open(STATS, "w") as f:
+                json.dump(self.st, f)
+        except OSError:
+            pass
+
+    def client_connected(self, client):
+        self.st["clients"] += 1
+        self._save()
+
+    def tls_failed_client(self, data):
+        self.st["tls_failed"] += 1
+        try:
+            host = data.conn.sni or ""
+        except Exception:
+            host = ""
+        if host and ("!" + host) not in self.st["hosts"] and len(self.st["hosts"]) < 40:
+            self.st["hosts"].append("!" + host)  # a "!" means the phone refused the certificate for it
+        self._save()
+
+    def request(self, flow):
+        self.st["requests"] += 1
+        host = getattr(getattr(flow, "request", None), "pretty_host", "")
+        if host and host not in self.st["hosts"] and len(self.st["hosts"]) < 40:
+            self.st["hosts"].append(host)
+        self._save()
+
     def response(self, flow):
         resp = getattr(flow, "response", None)
         if resp is None:
@@ -51,6 +85,8 @@ class KeyCapture:
         except (OSError, ValueError):
             found = []
         for k in find_keys(data):
+            self.st["codes"] += 1
+            self._save()
             if not any(x["deviceName"] == k["deviceName"] and x["accessKey"] == k["accessKey"] and x["accessToken"] == k["accessToken"] for x in found):
                 found.append(k)
         with open(OUT, "w") as f:
