@@ -1,5 +1,5 @@
 name: "Local Devices"
-version: "1.5.1"
+version: "1.6.0"
 slug: tuya_local
 image: "ghcr.io/jonathangibson98/{arch}-addon-tuya_local"
 description: "Find your Tuya devices on the network, fix connections that stopped working, and control them locally (replaces LocalTuya). Also captures the codes for Cloud Intelligence plugs and controls them."

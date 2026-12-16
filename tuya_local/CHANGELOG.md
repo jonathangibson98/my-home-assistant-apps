@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+
+- **Every Tuya device and every Cloud Intelligence plug is now its own Home Assistant device**, so you can give each one an area (Settings → Devices). Before, everything sat under one device called Local Devices. Existing entities move over on their own and keep their entity IDs; an empty "Local Devices" device may be left behind and can be deleted.
+- **The capture page now tells you what it sees:** whether your phone reached it, whether the phone refused the certificate, which sites it talked to, and how many codes it found. If a capture comes back empty, this says why.
+
 ## 1.5.1
 
 - Fixed **Start capture** failing with "Is port 8080 already in use?". The port was fine: the capture tool crashes on Alpine 3.25, so the add-on is back on 3.24. A failed start now shows the real reason.
