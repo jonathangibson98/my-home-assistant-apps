@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.0
+
+- Work: new **Next check** line for biweekly (or any length) pay that runs one period behind: the hours going on the next paycheck, the dates, each week, and overtime. Also in the sensors and what the AI is told. Needs a payday entered.
+
 ## 2.4.0
 
 - Work stats (on each person) and upcoming releases are now in the info sensor **with Compact off too**. Long pay period logs are left out.
