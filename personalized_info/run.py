@@ -967,12 +967,20 @@ def person_summary(d, k, q):
             t = summary_text(v)
             if t:
                 bits.append(f"{label}: {t}")
-    artists = (q.get("music") or {}).get("artists") or []
-    if artists:
-        bits.append(f"Music: {', '.join(list(dict.fromkeys(artists))[:8])}")
     if q.get("relationships"):
         bits.append(summary_text(q["relationships"]))
     return ". ".join(b.rstrip(".") for b in bits if b) + "."
+
+def short_music(m):
+    """A taste of someone's music, not the whole library. The full list stays on the music sensor."""
+    m = m if isinstance(m, dict) else {}
+    out = {"genres": list(dict.fromkeys(str(x) for x in m.get("genres") or []))[:5],
+           "artists": list(dict.fromkeys(str(x) for x in m.get("artists") or []))[:8]}
+    return {k: v for k, v in out.items() if v}
+
+def music_line(q):
+    m = short_music(q.get("music"))
+    return f"{q.get('name')}: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in m.items()) + "." if m else ""
 
 def add_summaries(d, everyone, other):
     """Give everyone a name and a summary, and add the notable people, so one list holds every person."""
@@ -995,6 +1003,79 @@ def add_summaries(d, everyone, other):
         if notes:
             q["ai_notes"] = notes
         q["summary"] = person_summary(d, k, q)
+
+def headline(everyone, status, bdays):
+    """The sensor's state: who is home, who is at work, and whose birthday it is."""
+    name = lambda k: (everyone.get(k) or {}).get("name", k)
+    home = [name(k) for k, v in status.items() if v.get("location") == "home"]
+    work = [name(k) for k, v in status.items() if v.get("at_work")]
+    bits = []
+    if status:
+        bits.append("Home: " + ", ".join(home) if home else "Nobody home")
+    if work:
+        bits.append("Working: " + ", ".join(work))
+    today = [b["name"] for b in bdays if b["days"] == 0]
+    if today:
+        bits.append("Birthday: " + ", ".join(today))
+    return (" · ".join(bits) or f"{len(everyone)} people")[:255]
+
+WORK_DROP = {"friendly_name", "icon", "unit_of_measurement", "device_class", "file", "text", "person", "schedule"}
+RELEASE_KEEP = ("window_days", "items", "next_title", "next_date", "next_days_until", "next_label", "next_type", "today", "by_person")
+
+def tidy(o):
+    """Drop empty values (False and 0 are information and stay)."""
+    if isinstance(o, dict):
+        o = {k: tidy(v) for k, v in o.items()}
+        return {k: v for k, v in o.items() if v not in (None, "", [], {})}
+    if isinstance(o, list):
+        return [x for x in (tidy(v) for v in o) if x not in (None, "", [], {})]
+    return o
+
+def work_lines(everyone):
+    """A readable line per person with work stats, so an AI reading everyone_text knows them too."""
+    labels = (("today_hours", "{} h today"), ("week_hours", "{} h this week"), ("period_hours", "{} h this pay period"),
+              ("next_payday", "payday {}"), ("next_day_off", "next day off {}"))
+    lines = []
+    for q in everyone.values():
+        w = q.get("work") or {}
+        bits = [t.format(w[f]) for f, t in labels if w.get(f) not in (None, "")]
+        if bits:
+            lines.append(f"{q.get('name')} work: " + ", ".join(bits) + ".")
+    return lines
+
+def release_lines(r):
+    items = [f"{i.get('title')} on {i.get('date')}" for i in r.get("items") or [] if isinstance(i, dict)]
+    if not items and r.get("next_title"):
+        items = [f"{r['next_title']} on {r.get('next_date', 'an unknown date')}"]
+    return ["Upcoming releases: " + "; ".join(items) + "."] if items else []
+
+def compact_attrs(attrs, states):
+    """Everything once: one entry per person with their work stats, the places once, and the releases."""
+    everyone = {}
+    for k, v in attrs["everyone"].items():
+        q = {f: x for f, x in v.items() if f not in ("summary", "entities")}  # summary is its line in everyone_text
+        if isinstance(q.get("places"), dict):  # just which place is what; the details are in "places"
+            q["places"] = {role: pl.get("name", role) if isinstance(pl, dict) else pl for role, pl in q["places"].items()}
+        if isinstance(q.get("music"), dict):
+            q["music"] = short_music(q["music"])
+        if isinstance(q.get("now"), dict):
+            q["now"] = {f: x for f, x in q["now"].items() if f != "text" and not f.startswith("work_")}
+        everyone[k] = q
+    releases = {}
+    for st in (states or {}).values():
+        a = st.get("attributes") or {}
+        if "clocked_in" in a and "period_hours" in a:  # a Work Hours sensor
+            key = slug(str(a.get("person") or a.get("friendly_name") or ""))
+            key = next((k for k, q in everyone.items() if key in (k, slug(str(q.get("name", ""))))), key)
+            q = everyone.setdefault(key, {"name": a.get("person") or key})
+            q["work"] = {"total_hours": st.get("state"), **{f: x for f, x in a.items() if f not in WORK_DROP}}
+        elif "tracked_count" in a and "window_days" in a:  # the Release Tracker sensor
+            releases = {f: a[f] for f in RELEASE_KEEP if f in a}
+    keep = ("total_facts", "last_update", "everyone_text", "music_text", "places", "birthdays", "house", "off_today")
+    out = {f: attrs[f] for f in keep if f in attrs}
+    out.update(everyone=everyone, releases=releases)
+    out["everyone_text"] = "\n".join([out.get("everyone_text", "")] + work_lines(everyone) + release_lines(releases)).strip()
+    return tidy(out)
 
 def build_info(d, states=None):
     raw_hh, raw_fr, other = d["household"], d["friends"], d["other"]
@@ -1029,6 +1110,7 @@ def build_info(d, states=None):
         "household": hh, "friends": fr, "everyone": everyone,
         "everyone_text": "\n".join(v["summary"] for v in everyone.values()),
         "music_by_person": music_by_person,
+        "music_text": "\n".join(t for t in (music_line(v) for v in everyone.values()) if t),
         "places": places,
         "places_text": "\n".join(f"{pl.get('name', pk)}" + (f" ({pl['zone']})" if pl.get("zone") else "")
                                  + (f": {', '.join(pl['people_here'])} here now" if pl.get("people_here") else "")
@@ -1046,7 +1128,10 @@ def build_info(d, states=None):
         "friends_text": people_text(fr),
     }
     attrs.update(notable_view(other))
-    return f"{total} Facts, Last Update: {ts}", attrs
+    state = headline(everyone, status, bdays)
+    if OPT.get("compact_sensor"):
+        attrs = compact_attrs(attrs, states)
+    return state, attrs
 
 def build_music(d):
     people, arts, gens, lines = {}, set(), set(), []
@@ -1148,7 +1233,7 @@ def publish_all(only_changes=False):
     try:
         d = load()
         states = ha_states() if (any(isinstance(p, dict) and p.get("links") for g in ("household", "friends")
-                                     for p in d[g].values()) or (SET.get(HOUSE_KEY) or {}).get("items")) else {}
+                                     for p in d[g].values()) or (SET.get(HOUSE_KEY) or {}).get("items") or OPT.get("compact_sensor")) else {}
         built = {"info": build_info(d, states), "music": build_music(d)}
         profile_sensors = build_profiles(d, states)
     except Exception as e:
