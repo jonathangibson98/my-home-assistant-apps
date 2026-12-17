@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- The info sensor's `everyone` attribute is now the one place to look up a person. It includes the notable people, and each entry has `name`, `group`, a one-line `summary`, `ai_notes` and the next birthday.
+- New `everyone_text` attribute: every summary, one person per line, ready for an AI prompt. New fields you add are included automatically.
+- New option **Words to leave out of summaries**.
+- The older attributes are unchanged.
+
 ## 2.0.1
 
 - **Roomier tabs.** The top bar now has five tabs with an icon on each (People, Music, Places, Work, Releases) and a **More** button that opens Other, Ask and Settings. It lights up when you are on one of those.

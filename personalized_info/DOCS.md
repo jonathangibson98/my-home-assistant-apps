@@ -87,6 +87,17 @@ The info sensor then has, for each linked person:
 
 It's checked every minute and only sent to Home Assistant when something changed.
 
+## One place for every person
+
+The info sensor's `everyone` attribute has one entry per person (household, friends and notable people), keyed by name:
+
+```
+{{ state_attr('sensor.personalized_info', 'everyone').alex.summary }}
+{{ state_attr('sensor.personalized_info', 'everyone_text') }}
+```
+
+Profile sections appear in a summary only when they are switched on for both the sensor and the AI. This filtering applies to `summary` and `everyone_text`, not to the other attributes.
+
 ## Birthdays
 
 Add **Birthday** to a person (2000-01-15, or 01-15 without the year). The info sensor gets `birthdays` (sorted by days until, with the age they're turning when the year is known), `birthdays_today` and `birthdays_text`. Use them in AI announcements, for example a Birthday Announce automation that runs when `birthdays_today` isn't empty.

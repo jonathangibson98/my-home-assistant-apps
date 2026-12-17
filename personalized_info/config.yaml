@@ -1,5 +1,5 @@
 name: Personalized Info
-version: "2.0.1"
+version: "2.1.0"
 slug: personalized_info
 image: "ghcr.io/jonathangibson98/{arch}-addon-personalized_info"
 description: "Everyone in one place: a profile for each person (pictures, about, work, health, vehicles, dates, likes and more), plus places, music, live status, sensors and AI help"
@@ -21,6 +21,11 @@ options:
     - alex
     - sam
     - buddy
+  summary_skip_words:
+    - weed
+    - drug
+    - police
+    - banned
   mqtt_host: ""
   mqtt_port: 1883
   mqtt_username: ""
@@ -40,6 +45,8 @@ options:
 schema:
   core_people:
     - str
+  summary_skip_words:
+    - str?
   mqtt_host: str?
   mqtt_port: port?
   mqtt_username: str?

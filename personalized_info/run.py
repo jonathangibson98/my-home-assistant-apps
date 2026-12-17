@@ -37,6 +37,7 @@ LIVE_EVERY = 60  # seconds between live status checks (published only when somet
 
 OPT = json.load(open("/data/options.json"))
 CORE = [str(p).lower() for p in OPT.get("core_people", [])]
+SKIP_WORDS = [str(w).lower() for w in OPT.get("summary_skip_words", []) if str(w).strip()]
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 
 def slug(t):
@@ -932,6 +933,69 @@ def with_extras(d, group, states=None):
         out[k] = q
     return out
 
+# Not worth telling an AI: plumbing, pictures, and things the summary already says another way
+SUMMARY_SKIP_FIELDS = {"name", "group", "entities", "now", "places", "entity_picture", "picture", "profile", "music",
+                       "relationships", "links", "summary", "ai_notes"}
+
+def summary_text(v):
+    """Any value (text, list, nested fields) as one short line, leaving out anything with a skip word in it."""
+    if isinstance(v, dict):
+        parts = [(str(k).replace("_", " "), summary_text(x)) for k, x in v.items()]
+        return "; ".join(f"{k}: {t}" for k, t in parts if t)
+    if isinstance(v, list):
+        return ", ".join(t for t in (summary_text(x) for x in v) if t)
+    t = " ".join(str(v).split())
+    return "" if any(w in t.lower() for w in SKIP_WORDS) else t
+
+def person_summary(d, k, q):
+    """One line about a person. It walks whatever is saved, so new fields show up without changing this."""
+    bits = [f"{q['name']} ({q['group']})"]
+    if (q.get("now") or {}).get("text"):
+        bits.append(f"Right now: {q['now']['text']}")
+    for f, v in q.items():
+        t = "" if f in SUMMARY_SKIP_FIELDS else summary_text(v)
+        if t:
+            bits.append(f"{f.replace('_', ' ').capitalize()}: {t}")
+    # profile sections have to be switched on for both the sensor and the AI
+    prof = (d.get("profiles") or {}).get(k) or {}
+    flags = prof.get("flags") or PD.clean_flags({})
+    both = {s: {"sensor": f.get("sensor") and f.get("ai")} for s, f in flags.items()}
+    for section in PD.sensor_profile(prof.get("data") or {}, both).values():
+        for label, v in section.items():
+            if label in ("First name", "Last name", "Music and artists", "People and pets, with details"):
+                continue
+            t = summary_text(v)
+            if t:
+                bits.append(f"{label}: {t}")
+    artists = (q.get("music") or {}).get("artists") or []
+    if artists:
+        bits.append(f"Music: {', '.join(list(dict.fromkeys(artists))[:8])}")
+    if q.get("relationships"):
+        bits.append(summary_text(q["relationships"]))
+    return ". ".join(b.rstrip(".") for b in bits if b) + "."
+
+def add_summaries(d, everyone, other):
+    """Give everyone a name and a summary, and add the notable people, so one list holds every person."""
+    notable = other.get("notable_people")
+    for k, v in (notable.items() if isinstance(notable, dict) else []):
+        if k not in everyone:
+            info = dict(v) if isinstance(v, dict) else {"notes": v}
+            everyone[k] = {**info, "group": "other"}
+    ai = load_profile_ai()
+    for k, q in everyone.items():
+        raw = d["household"].get(k) or d["friends"].get(k) or {}
+        about = (((d.get("profiles") or {}).get(k) or {}).get("data") or {}).get("about") or {}
+        q["name"] = raw.get("name") or q.get("name") or about.get("first_name") or str(k).replace("_", " ").title()
+        calc = calc_for(d, k, raw) if raw else {}
+        for f in ("next_birthday", "days_until_birthday"):
+            if calc.get(f) is not None:
+                q[f] = calc[f]
+        extra = ai.get(k) or {}
+        notes = {f: extra[f] for f in ("summary", "facts", "routine") if extra.get(f)}
+        if notes:
+            q["ai_notes"] = notes
+        q["summary"] = person_summary(d, k, q)
+
 def build_info(d, states=None):
     raw_hh, raw_fr, other = d["household"], d["friends"], d["other"]
     total = count_facts({"household": prune(raw_hh), "friends": prune(raw_fr), **other})
@@ -945,6 +1009,7 @@ def build_info(d, states=None):
     for k, v in fr.items():
         if isinstance(v, dict):
             everyone[k] = {"group": "friends", **v}
+    add_summaries(d, everyone, other)
     music_by_person = {k: v["music"] for k, v in everyone.items() if "music" in v}
     status = {k: v["now"] for k, v in everyone.items() if v.get("now")}
     places = prune(d["places"])
@@ -962,6 +1027,7 @@ def build_info(d, states=None):
         "household_count": len(hh), "friends_count": len(fr),
         "sections": ["household", "friends"] + list(other.keys()),
         "household": hh, "friends": fr, "everyone": everyone,
+        "everyone_text": "\n".join(v["summary"] for v in everyone.values()),
         "music_by_person": music_by_person,
         "places": places,
         "places_text": "\n".join(f"{pl.get('name', pk)}" + (f" ({pl['zone']})" if pl.get("zone") else "")
