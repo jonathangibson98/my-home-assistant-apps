@@ -460,6 +460,24 @@ def tick():
         save_json(SESSIONS, sessions)
 
 
+# Inside Personalized Info with the compact sensor on, this data goes to the info sensor instead of becoming entities.
+NO_ENTITIES = os.environ.get("PI_NO_ENTITIES") == "1"
+SHARE_DIR = os.environ.get("PI_SHARE_DIR", "")
+
+
+def share(name, data):
+    if not SHARE_DIR:
+        return
+    try:
+        os.makedirs(SHARE_DIR, exist_ok=True)
+        path = os.path.join(SHARE_DIR, name + ".json")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, default=str)
+        os.replace(path + ".tmp", path)
+    except OSError as e:
+        print("Could not hand the data to Personalized Info:", e, flush=True)
+
+
 # ---------- MQTT ----------
 def mqtt_creds():
     host = (OPTS.get("mqtt_host") or "").strip()
@@ -671,7 +689,7 @@ def publish_mqtt():
     # discovery: (re)announce sensors, and remove ones for people no longer tracked
     sig = json.dumps([(sl, nm) for sl, _, nm in people])
     if mq_state["resend"] or sig != mq_sig:
-        for slug, p, name in people:
+        for slug, p, name in ([] if NO_ENTITIES else people):
             sensor_topic, bin_topic, off_topic = discovery_topics(slug)
             mq_pub(sensor_topic, json.dumps({
                 "name": f"{name} work hours",
@@ -706,26 +724,33 @@ def publish_mqtt():
                 "icon": "mdi:beach",
                 "device": DEVICE,
             }) if SEPARATE else "")
-        mq_pub("homeassistant/sensor/work_hours/summary/config", json.dumps({
-            "name": "Work Hours Summary",
-            "unique_id": "work_hours_summary",
-            "state_topic": "work_hours/summary/state",
-            "json_attributes_topic": "work_hours/summary/attributes",
-            "availability_topic": AVAIL,
-            "icon": "mdi:briefcase-clock-outline",
-            "device": DEVICE,
-        }))
+        if not NO_ENTITIES:
+            mq_pub("homeassistant/sensor/work_hours/summary/config", json.dumps({
+                "name": "Work Hours Summary",
+                "unique_id": "work_hours_summary",
+                "state_topic": "work_hours/summary/state",
+                "json_attributes_topic": "work_hours/summary/attributes",
+                "availability_topic": AVAIL,
+                "icon": "mdi:briefcase-clock-outline",
+                "device": DEVICE,
+            }))
         old = set(load_json(MQTT_SLUGS, []))
         now_slugs = {sl for sl, _, _ in people}
         for gone in old - now_slugs:
             for topic in discovery_topics(gone):
                 mq_pub(topic, "")  # empty retained payload deletes the entity
         save_json(MQTT_SLUGS, sorted(now_slugs))
+        if NO_ENTITIES:  # remove every entity this module announced, now and earlier
+            for slug in old | now_slugs:
+                for topic in discovery_topics(slug):
+                    mq_pub(topic, "")
+            mq_pub("homeassistant/sensor/work_hours/summary/config", "")
         mq_sig = sig
         mq_last.clear()
         mq_state["resend"] = False
 
     changed_hist = False
+    shared = {}
     summary = {}
     sched_all = load_schedule()
     for slug, p, name in people:
@@ -769,6 +794,7 @@ def publish_mqtt():
             attrs.setdefault(k, v)
         attrs["status"] = work_status(st_all)
         attrs["text"] = stats_line(name, st_all)
+        shared[slug] = {"state": f"{round(sm['period'], 2):.2f}", "attributes": attrs}
         topics = {
             f"work_hours/{slug}/state": f"{round(sm['period'], 2):.2f}",
             f"work_hours/{slug}/attributes": json.dumps(attrs, ensure_ascii=False),
@@ -782,7 +808,7 @@ def publish_mqtt():
         if not SEPARATE:  # the old separate sensors are gone: nothing to send for them
             for t_ in (f"work_hours/{slug}/at_work", f"work_hours/{slug}/day_off", f"work_hours/{slug}/day_off_attributes"):
                 topics.pop(t_, None)
-        for topic, payload in topics.items():
+        for topic, payload in ({} if NO_ENTITIES else topics).items():
             if mq_last.get(topic) != payload:
                 mq_pub(topic, payload)
                 mq_last[topic] = payload
@@ -799,7 +825,8 @@ def publish_mqtt():
     }
     sum_topics = {"work_hours/summary/state": str(len(clocked)),
                   "work_hours/summary/attributes": json.dumps(sum_attrs, ensure_ascii=False)}
-    for topic, payload in sum_topics.items():
+    share("work", shared)
+    for topic, payload in ({} if NO_ENTITIES else sum_topics).items():
         if mq_last.get(topic) != payload:
             mq_pub(topic, payload)
             mq_last[topic] = payload

@@ -20,6 +20,7 @@ import asyncio, json, os, shutil, threading, time
 from aiohttp import ClientSession, ClientTimeout, web
 
 IMPORT_ROOT = "/share/personalized_info_import"
+SHARE_DIR = "/data/module_share"   # the modules hand their data to the info sensor here
 HOP = {"host", "connection", "keep-alive", "transfer-encoding", "content-length", "accept-encoding", "upgrade",
        "proxy-authenticate", "proxy-authorization", "te", "trailers", "x-pi-remote"}
 
@@ -139,6 +140,8 @@ def prepare(key, opt):
         _log("%s: import failed: %s" % (m["label"], e))
         STATUS[key] = {"state": "error", "error": str(e)}
     _write(os.path.join(m["data"], "options.json"), build_options(key, opt))
+    os.environ["PI_SHARE_DIR"] = SHARE_DIR
+    os.environ["PI_NO_ENTITIES"] = "1" if opt.get("compact_sensor") else ""
 
 
 # ---------- helper processes ----------
