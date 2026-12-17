@@ -956,7 +956,7 @@ def with_extras(d, group, states=None):
 
 # Not worth telling an AI: plumbing, pictures, and things the summary already says another way
 SUMMARY_SKIP_FIELDS = {"name", "group", "entities", "now", "places", "entity_picture", "picture", "profile", "music",
-                       "relationships", "links", "summary", "ai_notes"}
+                       "relationships", "links", "summary", "ai_notes", "work"}
 
 def summary_text(v):
     """Any value (text, list, nested fields) as one short line, leaving out anything with a skip word in it."""
@@ -1043,15 +1043,6 @@ def headline(everyone, status, bdays):
 WORK_DROP = {"friendly_name", "icon", "unit_of_measurement", "device_class", "file", "text", "person", "schedule"}
 RELEASE_KEEP = ("window_days", "items", "next_title", "next_date", "next_days_until", "next_label", "next_type", "today", "by_person")
 
-def tidy(o):
-    """Drop empty values (False and 0 are information and stay)."""
-    if isinstance(o, dict):
-        o = {k: tidy(v) for k, v in o.items()}
-        return {k: v for k, v in o.items() if v not in (None, "", [], {})}
-    if isinstance(o, list):
-        return [x for x in (tidy(v) for v in o) if x not in (None, "", [], {})]
-    return o
-
 def work_lines(everyone):
     """A readable line per person with work stats, so an AI reading everyone_text knows them too."""
     labels = (("today_hours", "{} h today"), ("week_hours", "{} h this week"), ("period_hours", "{} h this pay period"),
@@ -1070,33 +1061,19 @@ def release_lines(r):
         items = [f"{r['next_title']} on {r.get('next_date', 'an unknown date')}"]
     return ["Upcoming releases: " + "; ".join(items) + "."] if items else []
 
-def compact_attrs(attrs, states):
-    """Everything once: one entry per person with their work stats, the places once, and the releases."""
-    everyone = {}
-    for k, v in attrs["everyone"].items():
-        q = {f: x for f, x in v.items() if f not in ("summary", "entities")}  # summary is its line in everyone_text
-        if isinstance(q.get("places"), dict):  # just which place is what; the details are in "places"
-            q["places"] = {role: pl.get("name", role) if isinstance(pl, dict) else pl for role, pl in q["places"].items()}
-        if isinstance(q.get("music"), dict):
-            q["music"] = short_music(q["music"])
-        if isinstance(q.get("now"), dict):
-            q["now"] = {f: x for f, x in q["now"].items() if f != "text" and not f.startswith("work_")}
-        everyone[k] = q
-    releases = {}
+def add_work(hh, fr, states):
+    """Put each person's work stats on their entry, and return the releases, both from the module or sensor states."""
+    releases, people = {}, {**fr, **hh}
     for st in (states or {}).values():
         a = st.get("attributes") or {}
         if "clocked_in" in a and "period_hours" in a:  # a Work Hours sensor
-            key = slug(str(a.get("person") or a.get("friendly_name") or ""))
-            key = next((k for k, q in everyone.items() if key in (k, slug(str(q.get("name", ""))))), key)
-            q = everyone.setdefault(key, {"name": a.get("person") or key})
-            q["work"] = {"total_hours": st.get("state"), **{f: x for f, x in a.items() if f not in WORK_DROP}}
+            name = slug(str(a.get("person") or a.get("friendly_name") or ""))
+            q = next((q for k, q in people.items() if isinstance(q, dict) and name in (k, slug(str(q.get("name", ""))))), None)
+            if q is not None:
+                q["work"] = {"total_hours": st.get("state"), **{f: x for f, x in a.items() if f not in WORK_DROP and x not in (None, "")}}
         elif "tracked_count" in a and "window_days" in a:  # the Release Tracker sensor
-            releases = {f: a[f] for f in RELEASE_KEEP if f in a}
-    keep = ("total_facts", "last_update", "everyone_text", "music_text", "places", "birthdays", "house", "off_today")
-    out = {f: attrs[f] for f in keep if f in attrs}
-    out.update(everyone=everyone, releases=releases)
-    out["everyone_text"] = "\n".join([out.get("everyone_text", "")] + work_lines(everyone) + release_lines(releases)).strip()
-    return tidy(out)
+            releases = {f: a[f] for f in RELEASE_KEEP if a.get(f) not in (None, "", [], {})}
+    return releases
 
 def build_info(d, states=None):
     raw_hh, raw_fr, other = d["household"], d["friends"], d["other"]
@@ -1104,6 +1081,12 @@ def build_info(d, states=None):
     hh, fr = with_extras(d, raw_hh, states), with_extras(d, raw_fr, states)
     now = datetime.datetime.now()
     ts = f"{now.strftime('%m/%d/%y')} - {now.strftime('%I:%M%p').lstrip('0').lower()}"
+    compact, releases = OPT.get("compact_sensor"), {}
+    if compact:  # the same layout, only smaller: short music, plus work stats and releases
+        for q in list(hh.values()) + list(fr.values()):
+            if isinstance(q, dict) and isinstance(q.get("music"), dict):
+                q["music"] = short_music(q["music"])
+        releases = add_work(hh, fr, states)
     everyone = {}
     for k, v in hh.items():
         if isinstance(v, dict):
@@ -1150,8 +1133,13 @@ def build_info(d, states=None):
     }
     attrs.update(notable_view(other))
     state = headline(everyone, status, bdays)
-    if OPT.get("compact_sensor"):
-        attrs = compact_attrs(attrs, states)
+    if compact:
+        attrs.pop("music_by_person")  # it is on each person already
+        attrs["releases"] = releases
+        extra = work_lines(everyone)
+        attrs["everyone_text"] = "\n".join([attrs["everyone_text"]] + extra + release_lines(releases)).strip()
+        for f in ("core_text", "household_text"):
+            attrs[f] = "\n".join([attrs[f]] + release_lines(releases)).strip()
     return state, attrs
 
 def build_music(d):
@@ -1250,13 +1238,20 @@ def rest_post(eid, state, attrs):
         headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=10).read()
 
+def remove_profile_sensors():
+    """Take the person profile entities out of Home Assistant (they were posted over REST, so they are deleted the same way)."""
+    for eid in [s["entity_id"] for s in ha_get("/states") if s["entity_id"].startswith("sensor.person_profile")
+                and str((s.get("attributes") or {}).get("icon", "")).startswith("mdi:account")]:
+        urllib.request.urlopen(urllib.request.Request(f"http://supervisor/core/api/states/{eid}", method="DELETE",
+                                                      headers={"Authorization": f"Bearer {TOKEN}"}), timeout=10).read()
+
 def publish_all(only_changes=False):
     try:
         d = load()
         states = ha_states() if (any(isinstance(p, dict) and p.get("links") for g in ("household", "friends")
                                      for p in d[g].values()) or (SET.get(HOUSE_KEY) or {}).get("items") or OPT.get("compact_sensor")) else {}
         built = {"info": build_info(d, states), "music": build_music(d)}
-        profile_sensors = build_profiles(d, states)
+        profile_sensors = {} if OPT.get("compact_sensor") else build_profiles(d, states)
     except Exception as e:
         print("Build failed:", e, flush=True)
         return
@@ -1265,6 +1260,11 @@ def publish_all(only_changes=False):
                       for k, v in built.items()}, sort_keys=True, default=str) + json.dumps(profile_sensors, sort_keys=True, default=str)
     if only_changes and last_sent.get("sig") == sig:
         return
+    if OPT.get("compact_sensor"):
+        try:
+            remove_profile_sensors()
+        except Exception as e:
+            print("Could not remove the person profile sensors:", e, flush=True)
     for eid, (state, attrs) in profile_sensors.items():  # always plain REST: these have no unique id, like before
         try:
             rest_post(eid, state, attrs)

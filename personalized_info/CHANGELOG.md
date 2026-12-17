@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0
+
+- **Compact info sensor** now keeps the full layout (`household`, `friends`, `core_text` and the rest are back). It only shortens each person's music and drops `music_by_person`, and still adds work stats and releases.
+- With it on, the person profile entities are removed too. The music sensor stays.
+
 ## 2.3.0
 
 - With **Compact info sensor** on, Work Hours and Release Tracker no longer create their own entities: their data goes straight into the info sensor, and their pages here work as before. Dashboard cards, automations or scripts that read those entities need to read the info sensor instead. Turn the option off to get the entities back.
