@@ -988,6 +988,7 @@ def person_summary(d, k, q):
             t = summary_text(v)
             if t:
                 bits.append(f"{label}: {t}")
+    bits.append(work_line(q))
     if q.get("relationships"):
         bits.append(summary_text(q["relationships"]))
     return ". ".join(b.rstrip(".") for b in bits if b) + "."
@@ -1040,20 +1041,23 @@ def headline(everyone, status, bdays):
         bits.append("Birthday: " + ", ".join(today))
     return (" · ".join(bits) or f"{len(everyone)} people")[:255]
 
-WORK_DROP = {"friendly_name", "icon", "unit_of_measurement", "device_class", "file", "text", "person", "schedule"}
+WORK_DROP = {"friendly_name", "icon", "unit_of_measurement", "device_class", "file", "text", "person", "schedule",
+             "history", "previous_periods"}  # long pay period logs: they stay on the Work page
 RELEASE_KEEP = ("window_days", "items", "next_title", "next_date", "next_days_until", "next_label", "next_type", "today", "by_person")
 
-def work_lines(everyone):
-    """A readable line per person with work stats, so an AI reading everyone_text knows them too."""
+def work_line(q):
+    """A person's work stats in plain words."""
     labels = (("today_hours", "{} h today"), ("week_hours", "{} h this week"), ("period_hours", "{} h this pay period"),
-              ("next_payday", "payday {}"), ("next_day_off", "next day off {}"))
-    lines = []
-    for q in everyone.values():
-        w = q.get("work") or {}
-        bits = [t.format(w[f]) for f, t in labels if w.get(f) not in (None, "")]
-        if bits:
-            lines.append(f"{q.get('name')} work: " + ", ".join(bits) + ".")
-    return lines
+              ("next_payday", "payday {}"), ("scheduled_today", "scheduled today {}"), ("next_day_off", "next day off {}"))
+    w = q.get("work") or {}
+    bits = []
+    for f, t in labels:
+        v = w.get(f)
+        if f == "scheduled_today" and isinstance(v, dict):
+            v = f"{v.get('start')} to {v.get('end')}"
+        if v not in (None, ""):
+            bits.append(t.format(v))
+    return "Work: " + ", ".join(bits) if bits else ""
 
 def release_lines(r):
     items = [f"{i.get('title')} on {i.get('date')}" for i in r.get("items") or [] if isinstance(i, dict)]
@@ -1081,12 +1085,12 @@ def build_info(d, states=None):
     hh, fr = with_extras(d, raw_hh, states), with_extras(d, raw_fr, states)
     now = datetime.datetime.now()
     ts = f"{now.strftime('%m/%d/%y')} - {now.strftime('%I:%M%p').lstrip('0').lower()}"
-    compact, releases = OPT.get("compact_sensor"), {}
+    compact = OPT.get("compact_sensor")
     if compact:  # the same layout, only smaller: short music, plus work stats and releases
         for q in list(hh.values()) + list(fr.values()):
             if isinstance(q, dict) and isinstance(q.get("music"), dict):
                 q["music"] = short_music(q["music"])
-        releases = add_work(hh, fr, states)
+    releases = add_work(hh, fr, states)
     everyone = {}
     for k, v in hh.items():
         if isinstance(v, dict):
@@ -1135,11 +1139,9 @@ def build_info(d, states=None):
     state = headline(everyone, status, bdays)
     if compact:
         attrs.pop("music_by_person")  # it is on each person already
-        attrs["releases"] = releases
-        extra = work_lines(everyone)
-        attrs["everyone_text"] = "\n".join([attrs["everyone_text"]] + extra + release_lines(releases)).strip()
-        for f in ("core_text", "household_text"):
-            attrs[f] = "\n".join([attrs[f]] + release_lines(releases)).strip()
+    attrs["releases"] = releases
+    for f in ("everyone_text", "core_text", "household_text"):
+        attrs[f] = "\n".join([attrs[f]] + release_lines(releases)).strip()
     return state, attrs
 
 def build_music(d):
@@ -1248,8 +1250,7 @@ def remove_profile_sensors():
 def publish_all(only_changes=False):
     try:
         d = load()
-        states = ha_states() if (any(isinstance(p, dict) and p.get("links") for g in ("household", "friends")
-                                     for p in d[g].values()) or (SET.get(HOUSE_KEY) or {}).get("items") or OPT.get("compact_sensor")) else {}
+        states = ha_states()
         built = {"info": build_info(d, states), "music": build_music(d)}
         profile_sensors = {} if OPT.get("compact_sensor") else build_profiles(d, states)
     except Exception as e:
