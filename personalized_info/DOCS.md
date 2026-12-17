@@ -181,6 +181,6 @@ Moving from AppDaemon: remove the two apps from `apps.yaml`, restart Home Assist
 
 ## Compact info sensor
 
-Turn on **Compact info sensor** in the add-on's Configuration tab for a smaller info sensor: `everyone` (each person once, with their work stats and a few favorite genres and artists), `everyone_text` (the same in plain lines without music, plus upcoming releases), `music_text`, `places`, `birthdays` and `releases`. The person profile sensors and the full music sensor stay as they are.
+Turn on **Compact info sensor** in the add-on's Configuration tab for a smaller info sensor: `everyone` (each person once, with their work stats and a few favorite genres and artists), `everyone_text` (the same in plain lines without music, plus upcoming releases), `music_text`, `places`, `birthdays` and `releases`. The person profile sensors and the full music sensor stay as they are. The separate work hours and release entities are not created; the Work and Releases pages here work as before.
 
 Anything that reads a removed attribute, such as `core_text`, needs to use `everyone_text` instead.

@@ -677,6 +677,24 @@ def pub(topic, payload):
     client.publish(topic, text, retain=True)
 
 
+# Inside Personalized Info with the compact sensor on, this data goes to the info sensor instead of becoming entities.
+NO_ENTITIES = os.environ.get("PI_NO_ENTITIES") == "1"
+SHARE_DIR = os.environ.get("PI_SHARE_DIR", "")
+
+
+def share(name, data):
+    if not SHARE_DIR:
+        return
+    try:
+        os.makedirs(SHARE_DIR, exist_ok=True)
+        path = os.path.join(SHARE_DIR, name + ".json")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, default=str)
+        os.replace(path + ".tmp", path)
+    except OSError as e:
+        print("Could not hand the data to Personalized Info:", e, flush=True)
+
+
 def send_discovery(c):
     cfg = {
         "name": "Releases", "icon": "mdi:calendar-star",
@@ -687,7 +705,7 @@ def send_discovery(c):
         "json_attributes_template": "{{ value_json.attributes | tojson }}",
         "device": DEVICE, "availability_topic": T_STATUS,
     }
-    c.publish("homeassistant/sensor/release_tracker/releases/config", json.dumps(cfg), retain=True)
+    c.publish("homeassistant/sensor/release_tracker/releases/config", "" if NO_ENTITIES else json.dumps(cfg), retain=True)
     cleanup_legacy(c)
 
 
@@ -731,7 +749,7 @@ def publish():
     now = [r for r in rows if r["days_until"] == 0]
     n = rows[0] if rows else {}
     people = people_list()
-    pub(T["releases"], {"state": len(soon), "attributes": {
+    message = {"state": len(soon), "attributes": {
         "window_days": w,
         "tracked_count": len(load(TRACK_FILE, [])),
         "items": soon[:30],
@@ -739,7 +757,10 @@ def publish():
         "next_label": n.get("label"), "next_type": n.get("type"),
         "today_count": len(now), "today": [r["title"] for r in now],
         "by_type": {t: sum(1 for r in soon if r["type"] == t) for t in sorted({r["type"] for r in soon})},
-        "by_person": {name: [r["title"] for r in soon if name in r["people"]] for name in people.values()}}})
+        "by_person": {name: [r["title"] for r in soon if name in r["people"]] for name in people.values()}}}
+    share("releases", message)
+    if not NO_ENTITIES:
+        pub(T["releases"], message)
 
 
 def on_connect(c, userdata, flags, reason_code, properties=None):

@@ -4,7 +4,7 @@ configuration:
     description: Household member keys (for example alex, sam) whose info is combined into the core_text attribute of the info sensor.
   compact_sensor:
     name: Compact info sensor
-    description: Keep each thing in the info sensor only once, and add work hours and upcoming releases to it.
+    description: Keep each thing in the info sensor only once, add work hours and upcoming releases to it, and stop creating the separate work hours and release sensors.
   summary_skip_words:
     name: Words to leave out of summaries
     description: Any entry containing one of these words stays out of each person's summary and everyone_text.

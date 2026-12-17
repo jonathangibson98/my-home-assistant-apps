@@ -297,9 +297,30 @@ def ha_get(path):
     req = urllib.request.Request(f"http://supervisor/core/api{path}", headers={"Authorization": f"Bearer {TOKEN}"})
     return json.load(urllib.request.urlopen(req, timeout=10))
 
+def module_states():
+    """Work Hours and Release Tracker data handed over by the modules, shaped like the sensors they no longer make."""
+    out = {}
+    def read(name):
+        try:
+            with open(os.path.join(MH.SHARE_DIR, name + ".json"), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    for k, v in read("work").items():
+        v = {"entity_id": f"module.work_{k}", **v}
+        out[f"module.work_{k}"] = v
+        out[f"module.work_{slug((v.get('attributes') or {}).get('person', k))}"] = v
+    releases = read("releases")
+    if releases:
+        out["module.releases"] = {"entity_id": "module.releases", **releases}
+    return out
+
 def ha_states():
     try:
-        return {s["entity_id"]: s for s in ha_get("/states")}
+        states = {s["entity_id"]: s for s in ha_get("/states")}
+        if OPT.get("compact_sensor"):
+            states.update(module_states())
+        return states
     except Exception as e:
         print("Could not read Home Assistant states:", e, flush=True)
         return {}
@@ -435,7 +456,7 @@ def live_status(d, p, states):
             words.append("off today" + (f" ({out['day_off_reason']})" if out["day_off_reason"] else ""))
         if a.get("next_date"):
             out["next_day_off"] = f"{a.get('next_name') or 'day off'} on {a['next_date']}"
-    wh = st("work_hours")
+    wh = st("work_hours") or states.get("module.work_" + slug(str(p.get("name") or "")))
     wa = (wh.get("attributes") or {}) if wh else {}
     if "clocked_in" in wa:  # the one Work Hours sensor per person has all of this in its attributes
         if "at_work" not in out:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- With **Compact info sensor** on, Work Hours and Release Tracker no longer create their own entities: their data goes straight into the info sensor, and their pages here work as before. Dashboard cards, automations or scripts that read those entities need to read the info sensor instead. Turn the option off to get the entities back.
+
 ## 2.2.0
 
 - New option **Compact info sensor** (off by default): the info sensor holds everyone, their work stats and your upcoming releases, each once. The person profile and music sensors are not changed.
