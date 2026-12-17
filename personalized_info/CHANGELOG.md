@@ -2,6 +2,7 @@
 
 ## 2.4.0
 
+- Work stats (on each person) and upcoming releases are now in the info sensor **with Compact off too**. Long pay period logs are left out.
 - **Compact info sensor** now keeps the full layout (`household`, `friends`, `core_text` and the rest are back). It only shortens each person's music and drops `music_by_person`, and still adds work stats and releases.
 - With it on, the person profile entities are removed too. The music sensor stays.
 
