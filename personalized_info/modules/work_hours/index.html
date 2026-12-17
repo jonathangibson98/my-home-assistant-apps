@@ -911,6 +911,12 @@ function renderStatus(d) {
       row.appendChild(x);
     });
     c.appendChild(row);
+    const k = p.next_check;
+    if (k) {
+      const wk = k.week_hours.length > 1 ? ' · ' + k.week_hours.map((h, i) => 'week ' + (i + 1) + ': ' + h.toFixed(2) + ' h').join(', ') : '';
+      c.appendChild(el('div', null, '🧾 Next check: ' + k.hours.toFixed(2) + ' h' + (k.finished ? '' : ' so far') + ' (' + k.label + ')' + wk +
+        (k.overtime_hours ? ' · ' + k.overtime_hours.toFixed(2) + ' h overtime' : '')));
+    }
     if (p.next_payday) {
       const d = new Date(p.next_payday + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
       const n = p.days_until_payday;

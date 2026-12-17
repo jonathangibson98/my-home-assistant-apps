@@ -308,6 +308,40 @@ def payday_info(per, today):
             "days_until_payday": (d - today).days if d else None}
 
 
+def next_check(per, rows, sm, today, hist):
+    """Hours going on the next paycheck: pay runs one period behind, so it is the period before payday's own."""
+    d = next_payday(per, today)
+    if not d:
+        return None
+    a, b = period_bounds(per, d, 1)
+
+    def week_hours(n):
+        w = a + timedelta(days=7 * n)
+        h = sum_range(rows, w, w + timedelta(days=6))
+        if sm["live"] and w <= today <= w + timedelta(days=6):
+            h = sm["week"]
+        return round(h, 2)
+
+    weeks = [week_hours(n) for n in range(per["weeks"])]
+    if a <= today <= b:
+        total = sm["period"]  # still being worked, includes the shift in progress
+    else:  # old rows may have been cleaned up; the saved history keeps the total
+        total = max([sum_range(rows, a, b)] + [h["hours"] for h in hist or [] if h["start"] == a.isoformat()])
+    return {"payday": d.isoformat(), "start": a.isoformat(), "end": b.isoformat(),
+            "label": f"{a:%b} {a.day} – {b:%b} {b.day}", "hours": round(total, 2), "week_hours": weeks,
+            "overtime_hours": round(sum(max(0.0, w - 40) for w in weeks), 2), "finished": b < today}
+
+
+def check_text(c):
+    """The next paycheck in one plain phrase."""
+    t = "next check (%s) is for %s: %.2f h%s" % (c["payday"], c["label"], c["hours"], "" if c["finished"] else " so far")
+    if len(c["week_hours"]) > 1:
+        t += " (" + ", ".join("week %d %.2f h" % (i + 1, h) for i, h in enumerate(c["week_hours"])) + ")"
+    if c["overtime_hours"]:
+        t += ", %.2f h of it overtime" % c["overtime_hours"]
+    return t
+
+
 def summarize(per, rows, sess, t):
     today = t.date()
     ps, pe = period_bounds(per, today)
@@ -661,6 +695,8 @@ def stats_line(name, st):
             "%.1f h this pay period (%d days left)" % (st["period_hours"], st["period_days_left"])]
     if st.get("next_payday"):
         bits.append("payday today" if st["days_until_payday"] == 0 else "next payday %s %s" % (st["payday_weekday"], st["next_payday"]))
+    if st.get("next_check"):
+        bits.append(check_text(st["next_check"]))
     if st["week_overtime_hours"]:
         bits.append("%.1f h overtime this week" % st["week_overtime_hours"])
     if st["day_off_today"]:
@@ -767,6 +803,9 @@ def publish_mqtt():
         live = sm["live"]
         off = days_off.status(p["id"], off_cfg["items"], today, off_cal)
         summary[name] = person_stats(rows, sm, last_hours, per, today, off, history)
+        check = next_check(per, rows, sm, today, history)
+        summary[name]["next_check"] = check
+        summary[name]["next_check_hours"] = check["hours"] if check else None
         wk0 = min(sm["period_start"], today - timedelta(days=today.weekday()))
         off_map = days_off.days_for(p["id"], off_cfg["items"], wk0, today + timedelta(days=14), off_cal)
         summary[name].update(schedule.stats(sched_all.get(p["id"]), today, off_map, summary[name]["week_hours"],
@@ -888,6 +927,10 @@ def api_ai():
     t = now()
     off_cfg = load_days_off()
     off_line = days_off.prompt_text(pid, off_cfg["items"], t.date(), calendar_events(off_cfg["calendar"]))
+    check = next_check(p["period"], rows, summarize(p["period"], rows, load_json(SESSIONS, {}).get(pid), t), t.date(),
+                       load_json(HISTORY, {}).get(pid, {}).values())
+    if check:
+        off_line += " Pay runs one period behind: their " + check_text(check) + "."
     try:
         text = ha_ai.ask(("Today is %s. " + off_line.replace("%", "%%") + " Below is one person's work log from a home time tracker (date: total hours, visits). "
                          "Their pay period: %s, %d week(s). Answer the question in plain words with the numbers, short. If no "
@@ -944,6 +987,7 @@ def api_state():
             "period": round(sm["period"], 2),
             "period_label": sm["period_label"],
             **payday_info(p["period"], t.date()),
+            "next_check": next_check(p["period"], rows, sm, t.date(), load_json(HISTORY, {}).get(pid, {}).values()),
             "live": live,
             "file": file_path(p["file"]),
             "recent": rows[-8:][::-1],

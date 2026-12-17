@@ -1048,6 +1048,7 @@ RELEASE_KEEP = ("window_days", "items", "next_title", "next_date", "next_days_un
 def work_line(q):
     """A person's work stats in plain words."""
     labels = (("today_hours", "{} h today"), ("week_hours", "{} h this week"), ("period_hours", "{} h this pay period"),
+              ("next_check_hours", "{} h on the next check"),
               ("next_payday", "payday {}"), ("scheduled_today", "scheduled today {}"), ("next_day_off", "next day off {}"))
     w = q.get("work") or {}
     bits = []
