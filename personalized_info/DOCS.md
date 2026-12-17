@@ -178,3 +178,9 @@ What's on the page is sent to your AI provider when you use these.
 Who's home: each person's linked person entity (People tab → Home Assistant), or a **locations sensor** with one attribute per person (for example `alex: Home`), with the states that count as home. Leave out pets or guests by name.
 
 Moving from AppDaemon: remove the two apps from `apps.yaml`, restart Home Assistant once so the old sensors are gone, then turn these on so they take the same entity IDs.
+
+## Compact info sensor
+
+Turn on **Compact info sensor** in the add-on's Configuration tab for a smaller info sensor: `everyone` (each person once, with their work stats and a few favorite genres and artists), `everyone_text` (the same in plain lines without music, plus upcoming releases), `music_text`, `places`, `birthdays` and `releases`. The person profile sensors and the full music sensor stay as they are.
+
+Anything that reads a removed attribute, such as `core_text`, needs to use `everyone_text` instead.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0
+
+- New option **Compact info sensor** (off by default): the info sensor holds everyone, their work stats and your upcoming releases, each once. The person profile and music sensors are not changed.
+- With it on, these attributes are gone because their contents are in `everyone` or `everyone_text`: `household`, `friends`, `core_text`, `household_text`, `friends_text`, `status`, `music_by_person`, `entities` and the other `_text` lists.
+- Music is now its own short attribute, `music_text` (a few genres and artists per person), and is no longer mixed into `everyone_text`.
+- The info sensor's state now says who is home, who is working and whose birthday it is.
+
 ## 2.1.0
 
 - The info sensor's `everyone` attribute is now the one place to look up a person. It includes the notable people, and each entry has `name`, `group`, a one-line `summary`, `ai_notes` and the next birthday.
