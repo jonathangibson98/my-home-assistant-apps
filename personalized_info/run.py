@@ -141,6 +141,8 @@ def adopt_legacy(d, raw):
             data = ((raw or {}).get(k) or {}).get("data") if isinstance((raw or {}).get(k), dict) else None
             if not isinstance(p, dict) or not isinstance(data, dict):
                 continue
+            data = PD.migrate(data)  # sections that were merged: look under their new name
+            raw[k]["data"] = data
             for sec in PD.SECTIONS:
                 vals = data.get(sec["key"])
                 for f in sec["fields"]:
@@ -827,7 +829,7 @@ def notable_view(other):
         out["notable_people"] = {k: fixpic(dict(v)) if isinstance(v, dict) else v for k, v in grp.items()}
     return out
 
-def calc_for(d, k, p):
+def calc_for(d, k, p, states=None):
     """Age, zodiac, birthday countdown and upcoming dates for one person."""
     _, b = birthday_of(p)
     bd = None
@@ -837,7 +839,7 @@ def calc_for(d, k, p):
         except ValueError:
             bd = datetime.date(b[0] or 2000, 2, 28)
     prof = (d.get("profiles") or {}).get(k) or {}
-    out = PD.worked_out(prof.get("data") or {}, datetime.date.today(), bd)
+    out = PD.worked_out(prof.get("data") or {}, datetime.date.today(), bd, states)
     if b and not b[0]:  # no year: no age
         out.pop("age", None)
         out.pop("turning", None)
@@ -942,10 +944,10 @@ def with_extras(d, group, states=None):
             q["relationships"] = rt
         fixpic(q)
         prof = (d.get("profiles") or {}).get(k) or {}
-        sp = PD.sensor_profile(prof.get("data") or {}, prof.get("flags") or PD.clean_flags({}))
+        sp = PD.sensor_profile(prof.get("data") or {}, prof.get("flags") or PD.clean_flags({}), states)
         if sp:
             q["profile"] = sp
-        calc = calc_for(d, k, p)
+        calc = calc_for(d, k, p, states)
         if calc.get("zodiac"):
             q["zodiac"] = calc["zodiac"]
         if calc.get("dates_next_30_days"):
@@ -968,7 +970,7 @@ def summary_text(v):
     t = " ".join(str(v).split())
     return "" if any(w in t.lower() for w in SKIP_WORDS) else t
 
-def person_summary(d, k, q):
+def person_summary(d, k, q, states=None):
     """One line about a person. It walks whatever is saved, so new fields show up without changing this."""
     bits = [f"{q['name']} ({q['group']})"]
     if (q.get("now") or {}).get("text"):
@@ -981,7 +983,7 @@ def person_summary(d, k, q):
     prof = (d.get("profiles") or {}).get(k) or {}
     flags = prof.get("flags") or PD.clean_flags({})
     both = {s: {"sensor": f.get("sensor") and f.get("ai")} for s, f in flags.items()}
-    for section in PD.sensor_profile(prof.get("data") or {}, both).values():
+    for section in PD.sensor_profile(prof.get("data") or {}, both, states).values():
         for label, v in section.items():
             if label in ("First name", "Last name", "Music and artists", "People and pets, with details"):
                 continue
@@ -1004,7 +1006,7 @@ def music_line(q):
     m = short_music(q.get("music"))
     return f"{q.get('name')}: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in m.items()) + "." if m else ""
 
-def add_summaries(d, everyone, other):
+def add_summaries(d, everyone, other, states=None):
     """Give everyone a name and a summary, and add the notable people, so one list holds every person."""
     notable = other.get("notable_people")
     for k, v in (notable.items() if isinstance(notable, dict) else []):
@@ -1016,7 +1018,7 @@ def add_summaries(d, everyone, other):
         raw = d["household"].get(k) or d["friends"].get(k) or {}
         about = (((d.get("profiles") or {}).get(k) or {}).get("data") or {}).get("about") or {}
         q["name"] = raw.get("name") or q.get("name") or about.get("first_name") or str(k).replace("_", " ").title()
-        calc = calc_for(d, k, raw) if raw else {}
+        calc = calc_for(d, k, raw, states) if raw else {}
         for f in ("next_birthday", "days_until_birthday"):
             if calc.get(f) is not None:
                 q[f] = calc[f]
@@ -1024,7 +1026,7 @@ def add_summaries(d, everyone, other):
         notes = {f: extra[f] for f in ("summary", "facts", "routine") if extra.get(f)}
         if notes:
             q["ai_notes"] = notes
-        q["summary"] = person_summary(d, k, q)
+        q["summary"] = person_summary(d, k, q, states)
 
 def headline(everyone, status, bdays):
     """The sensor's state: who is home, who is at work, and whose birthday it is."""
@@ -1099,7 +1101,7 @@ def build_info(d, states=None):
     for k, v in fr.items():
         if isinstance(v, dict):
             everyone[k] = {"group": "friends", **v}
-    add_summaries(d, everyone, other)
+    add_summaries(d, everyone, other, states)
     music_by_person = {k: v["music"] for k, v in everyone.items() if "music" in v}
     status = {k: v["now"] for k, v in everyone.items() if v.get("now")}
     places = prune(d["places"])
@@ -1513,7 +1515,7 @@ async def get_preview(r):
                 continue
             links = p.get("links") if isinstance(p.get("links"), dict) else {}
             ha_pic = (((states.get(str(links.get("person") or "")) or {}).get("attributes") or {}).get("entity_picture")) or ""
-            calc = calc_for(d, k, p)
+            calc = calc_for(d, k, p, states)
             people[k] = {"picture": photo_ui(p.get("photo")) or ha_pic,
                          "complete": PD.completeness(((d.get("profiles") or {}).get(k) or {}).get("data") or {}, p),
                          "calc": calc, "ai": ai.get(k) or {}}
@@ -1737,7 +1739,7 @@ def profile_ai_job(key):
         raise RuntimeError("Save the person first.")
     states = ha_states()
     q = with_extras(d, {key: p}, states)[key]
-    calc = calc_for(d, key, p)
+    calc = calc_for(d, key, p, states)
     text = people_text({key: q})
     prompt = ("You are building a short profile of one person from the notes and live Home Assistant data below.\n"
               f"Today is {datetime.date.today().isoformat()}.\n{text}\n\n"
@@ -1814,8 +1816,42 @@ def fill_spec():
                    else "list of short strings" if t == "tags" else "YYYY-MM-DD" if t == "date" else "HH:MM, 24 hour" if t == "time"
                    else "one of: " + ", ".join(o for o in f["options"] if o) if t == "select" else "true or false" if t == "check" else "text")
             fs.append(f"    {f['key']}: {how}   ({f['label']})")
+            if f.get("ent"):
+                fs.append(f"    {f['key']}__entity: entity id from THE ENTITIES list   (Home Assistant entity linked to {f['label'].lower()})")
         out.append(f"  {sec['key']} ({sec['title']}):\n" + "\n".join(fs))
     return "\n".join(out)
+
+LINK_WORDS = ("car", "truck", "vehicle", "weight", "scale", "alarm", "sleep", "wake", "bed", "pet", "dog", "cat", "feeder", "lock", "garage",
+              "phone", "watch", "work", "music", "speaker", "bill", "renew")
+
+def entity_hints(states, text, person):
+    """Entities the AI may link to a field: the ones that match words saved about the person, plus people and trackers.
+    One 'entity_id | name' per line."""
+    words = {w for w in re.findall(r"[a-z0-9]{3,}", (text + " " + str(person.get("name", ""))).lower())} | set(LINK_WORDS)
+    scored = []
+    for eid, st in (states or {}).items():
+        if eid.split(".")[0] in ("update", "automation", "script", "scene", "sun", "zone", "conversation", "tts", "stt", "event"):
+            continue
+        name = str((st.get("attributes") or {}).get("friendly_name") or "")
+        hay = (eid + " " + name).lower()
+        score = sum(1 for w in words if w in hay) + (1 if eid.split(".")[0] in ("person", "device_tracker") else 0)
+        if score:
+            scored.append((-score, eid, name))
+    scored.sort()
+    return "\n".join(f"{e} | {n}" for _, e, n in scored[:150])
+
+def scrub_entities(sections, states):
+    """Drop any linked entity the AI made up: it has to exist in Home Assistant."""
+    ok = lambda e: not e or e in states
+    for vals in sections.values():
+        for k in [k for k in vals if k.endswith("__entity")]:
+            if not ok(vals[k]):
+                del vals[k]
+        for v in vals.values():
+            for row in (v if isinstance(v, list) else []):
+                if isinstance(row, dict) and not ok(row.get("entity")):
+                    row["entity"] = ""
+    return sections
 
 def own_spec():
     return "\n".join(f"  {k}: {'list of short strings' if kind == 'list' else 'text'}   ({label})" for k, (label, kind) in OWN_FILL.items())
@@ -1830,6 +1866,8 @@ def fill_person(d, group, key, person):
     text = "\n".join(to_text(notes)) + ("\nplaces they use:\n  " + "\n  ".join(places) if places else "")
     if not text.strip():
         raise ValueError("Nothing is saved about them yet.")
+    states = ha_states()
+    ents = entity_hints(states, text, person)
     out = ai_json(
         "You are filing what a household knows about one person into a profile form.\n\nTHE FORM (section, then field: shape):\n"
         + fill_spec() + "\n\nTHE PERSON'S OWN FIELDS (these are shown in the form too). Set one only if the notes say it and it is not "
@@ -1841,6 +1879,10 @@ def fill_person(d, group, key, person):
         "A together-since or anniversary date goes in dates.important with yearly true. Job, employer and workplace go in work. Hobbies, "
         "food, music, shows and other likes go in likes. Anything that fits nowhere goes in notes.notes. A pet has no job. Do not invent "
         "contact details.\n"
+        "LINKING ENTITIES: some fields can be linked to a Home Assistant entity (a field named like weight__entity, or a row's entity "
+        "key). Set one ONLY when an entity in THE ENTITIES list clearly is that thing (a vehicle's tracker, a scale for weight, a "
+        "pet's feeder). Copy the id exactly. Never invent an id. If nothing fits, leave it out.\n\nTHE ENTITIES (entity_id | name):\n"
+        + (ents or "(none)") + "\n"
         'Reply ONLY with JSON: {"sections": {"section": {"field": value}}, "own_fields": {"hobbies": [..]}, '
         '"used_fields": ["the name of each saved field whose content you fully captured"]}.')
     own = {}
@@ -1854,7 +1896,7 @@ def fill_person(d, group, key, person):
             continue
         if v:
             own[k] = v
-    return {"sections": PD.clean_data(out.get("sections")), "own_fields": own,
+    return {"sections": scrub_entities(PD.clean_data(out.get("sections")), states), "own_fields": own,
             "used_fields": [f for f in (out.get("used_fields") or []) if isinstance(f, str) and f in person and f not in ("links", "places", "photo")]}
 
 AUTOFILL_FILE = "/data/autofill.json"  # who has already been filled in automatically, so a field you clear stays cleared
@@ -1892,7 +1934,7 @@ def rule_fill(d, group, key, person):
             put("work", "work_address", str(wa["address"]).strip())
     h = pl_of(r"home|house|residence", True)
     if h:
-        put("contact", "address", str(h["address"]).strip())
+        put("private", "address", str(h["address"]).strip())
     # a "together since <date>" next to the partner becomes a yearly date
     for k in ("girlfriend", "boyfriend", "partner", "spouse", "wife", "husband", "fiance", "fiancee"):
         t = str(person.get(k) or "")
