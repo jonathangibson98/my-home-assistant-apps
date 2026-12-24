@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0
+
+- **Linked entities have their own card.** Every person gets one "Linked entities" card with all their entity links in one place (weight, checkup, wake and bed times, main vehicle and so on). The sections no longer show link boxes. A Prefill button in that card copies the entity values into fields that are still empty and never touches ones that have a value.
+- **Link entities for everyone.** A new card on the People page reads a birthday sensor (like Calendar Plus) or a calendar, matches the names to your people by name, key or nickname, and fills birthdays. Empty ones are ticked; changing an existing birthday is up to you. It remembers the entity you picked.
+- **Other tab.** Notable people no longer show there, since they have their own place under People. Add your own list, fields or table sections, or tap a recommended one: house info, important numbers, appliances and warranties, emergency info, pet care, chores, house rules, places to eat, meals, groceries, watchlist, bucket list, trip ideas, traditions, inside jokes, shared subscriptions. Rows can link an entity. Everything is also in a new `other_text` attribute for the AI.
+
 ## 2.6.0
 
 - **Fewer sections.** Eleven became seven: About; Work, school and routine; Likes, sizes and gifts; Vehicles; Dates, family and pets; Private (contact, health and memberships, off for the sensor and the AI by default); Notes and custom fields. "Your own fields" now sits at the bottom of Notes, and the two AI cards are one. Everything already saved moves over by itself.

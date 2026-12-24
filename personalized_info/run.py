@@ -829,6 +829,34 @@ def notable_view(other):
         out["notable_people"] = {k: fixpic(dict(v)) if isinstance(v, dict) else v for k, v in grp.items()}
     return out
 
+def _other_val(v, states):
+    """Any saved value as one short line. An `entity` value says what that entity is doing now."""
+    if isinstance(v, dict):
+        return "; ".join(f"{str(k).replace('_', ' ')}: {t}" for k, t in ((k, _other_val(x, states)) for k, x in v.items()) if t)
+    if isinstance(v, list):
+        return " | ".join(t for t in (_other_val(x, states) for x in v) if t) if any(isinstance(x, dict) for x in v) \
+            else ", ".join(str(x) for x in v if str(x).strip())
+    t = " ".join(str(v).split()) if v is not None else ""
+    return t
+
+def other_text(other, states=None):
+    """The Other tab's own sections (house info, lists...) as plain text for AI tasks. Notable people are in `everyone`."""
+    lines = []
+    for k, v in (other or {}).items():
+        if k in ("notable_people", "places"):
+            continue
+        def walk(x):
+            if isinstance(x, dict):
+                return {kk: (PD.link_part(vv, states) if kk == "entity" and isinstance(vv, str) and PD.ENTITY_ID.fullmatch(vv.strip().lower())
+                             else walk(vv)) for kk, vv in x.items()}
+            if isinstance(x, list):
+                return [walk(i) for i in x]
+            return x
+        t = _other_val(walk(prune(v)), states)
+        if t:
+            lines.append(f"{str(k).replace('_', ' ').upper()}: {t}")
+    return "\n".join(lines)
+
 def calc_for(d, k, p, states=None):
     """Age, zodiac, birthday countdown and upcoming dates for one person."""
     _, b = birthday_of(p)
@@ -1139,6 +1167,7 @@ def build_info(d, states=None):
         "friends_text": people_text(fr),
     }
     attrs.update(notable_view(other))
+    attrs["other_text"] = other_text(other, states)
     state = headline(everyone, status, bdays)
     if compact:
         attrs.pop("music_by_person")  # it is on each person already
@@ -1452,6 +1481,193 @@ async def get_entities(r):
     svcs = await loop.run_in_executor(None, notify_services)
     ents += [{"id": s, "name": "Notify service"} for s in svcs]
     return web.json_response({"entities": ents, "roles": LINK_ROLES})
+
+# ---------- Prefill from entities: birthdays from a birthday sensor or calendar, and fields from their linked entities ----------
+PREFILL_FILE = "/data/prefill.json"
+
+def prefill_settings():
+    try:
+        v = json.load(open(PREFILL_FILE))
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+def norm_name(t):
+    t = str(t or "").lower().replace("\u2019", "'").replace("`", "'")
+    t = re.sub(r"\bbirthday\b|\bbday\b|\bb-day\b|[\U0001F000-\U0001FFFF\u2600-\u27BF]", " ", t)
+    t = re.sub(r"'s\b", "", t)
+    t = re.sub(r"[^a-z0-9 ]+", " ", t)
+    return " ".join(t.split())
+
+def _iso(v):
+    try:
+        return datetime.date.fromisoformat(str(v)[:10]).isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+def birthdays_from(state, events):
+    """{normalized name: {name, value, born}} from a birthday sensor (a list of people with dates in an attribute, or a name:
+    date map) or from a calendar's events ("Mom's Birthday"). value is YYYY-MM-DD when the birth year is known, else MM-DD."""
+    out = {}
+    def add(name, date, born=None):
+        n = norm_name(name)
+        d = _iso(born) or ""
+        nd = _iso(date)
+        if not n or not (d or nd):
+            return
+        value = d or nd[5:]
+        if n not in out or (d and not out[n]["born"]):
+            out[n] = {"name": str(name).replace("\u2019", "'").strip(), "value": value, "born": bool(d)}
+    a = (state or {}).get("attributes") or {}
+    for key, v in a.items():
+        if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
+            for x in v:
+                nm = x.get("person") or x.get("name") or x.get("message") or x.get("summary")
+                add(nm, x.get("date") or x.get("next_date") or x.get("start"), x.get("born") or x.get("birthday") or x.get("birth_date"))
+        elif isinstance(v, dict) and v and key not in ("entity_picture",):
+            for nm, dt in v.items():
+                if isinstance(dt, str):
+                    add(nm, dt, dt if _iso(dt) else None)
+    if a.get("person") and (a.get("next_date") or a.get("born")):
+        add(a["person"], a.get("next_date"), a.get("born"))
+    for e in events or []:
+        summ = str(e.get("summary") or "")
+        if "birthday" not in summ.lower() and "bday" not in summ.lower():
+            continue
+        st = e.get("start") or {}
+        add(summ, st.get("date") or st.get("dateTime"))
+    return out
+
+def people_index(d):
+    """normalized name -> (group, key) for everyone: display name, key, nickname(s) and the first name in their profile."""
+    idx = {}
+    for g in ("household", "friends"):
+        for k, p in d[g].items():
+            if not isinstance(p, dict):
+                continue
+            about = (((d.get("profiles") or {}).get(k) or {}).get("data") or {}).get("about") or {}
+            names = [p.get("name"), k, about.get("first_name")]
+            if about.get("first_name") and about.get("last_name"):
+                names.append(f"{about['first_name']} {about['last_name']}")
+            for nk in ("nickname", "nicknames", "nick"):
+                v = p.get(nk)
+                names += v if isinstance(v, list) else re.split(r"[,;]", str(v or ""))
+            for n in names:
+                n = norm_name(str(n or "").replace("_", " "))
+                if n:
+                    idx.setdefault(n, (g, k))
+    return idx
+
+def scan_birthdays(d, eid, states, events):
+    src = birthdays_from(states.get(eid), events)
+    idx = people_index(d)
+    rows = []
+    for n, b in sorted(src.items(), key=lambda kv: kv[1]["name"].lower()):
+        hit = idx.get(n)
+        row = {"name": b["name"], "value": b["value"], "born": b["born"], "match": hit[1] if hit else None, "group": hit[0] if hit else None,
+               "current": "", "action": "new"}
+        if hit:
+            p = d[hit[0]][hit[1]]
+            _, cur = birthday_of(p)
+            row["match_name"] = p.get("name") or hit[1]
+            if not cur:
+                row["action"] = "fill"
+            else:
+                row["current"] = "%s%02d-%02d" % ("%04d-" % cur[0] if cur[0] else "", cur[1], cur[2])
+                new = parse_birthday(b["value"])
+                same = new and (cur[1], cur[2]) == (new[1], new[2])
+                row["action"] = "fill" if same and new[0] and not cur[0] else ("same" if same else "differs")
+        rows.append(row)
+    return rows
+
+async def get_birthday_scan(r):
+    eid = (r.query.get("entity") or "").strip().lower()
+    if not PD.ENTITY_ID.fullmatch(eid):
+        return web.json_response({"ok": False, "error": "Pick a birthday sensor or calendar first."})
+    loop = asyncio.get_running_loop()
+    def job():
+        d = load()
+        states = ha_states()
+        if eid not in states:
+            return {"ok": False, "error": eid + " is not in Home Assistant."}
+        events = []
+        if eid.startswith("calendar."):
+            now = datetime.datetime.utcnow()
+            q = urllib.parse.urlencode({"start": now.strftime("%Y-%m-%dT00:00:00Z"), "end": (now + datetime.timedelta(days=366)).strftime("%Y-%m-%dT00:00:00Z")})
+            try:
+                events = ha_get(f"/calendars/{eid}?{q}")
+            except Exception as e:
+                return {"ok": False, "error": "Could not read the calendar: %s" % e}
+        rows = scan_birthdays(d, eid, states, events)
+        try:
+            json.dump({**prefill_settings(), "birthday_entity": eid}, open(PREFILL_FILE, "w"))
+        except OSError:
+            pass
+        return {"ok": True, "rows": rows, "entity": eid}
+    return web.json_response(await loop.run_in_executor(None, job))
+
+async def get_prefill_settings(r):
+    return web.json_response(prefill_settings())
+
+def entity_value(f, st):
+    """What a linked entity says, shaped for a field of this type, or '' when it can't fill it."""
+    if not st or st.get("state") in PD.NO_VALUE:
+        return ""
+    raw = str(st["state"])
+    t = f["type"]
+    if t == "date":
+        return _iso(raw)
+    if t == "time":
+        m = re.search(r"(?:T|\s|^)([01]?\d|2[0-3]):([0-5]\d)", raw)
+        if not m:
+            return ""
+        if "T" in raw and (raw.endswith("Z") or re.search(r"[+-]\d\d:\d\d$", raw)):
+            try:
+                dt = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone()
+                return dt.strftime("%H:%M")
+            except ValueError:
+                pass
+        return "%02d:%s" % (int(m.group(1)), m.group(2))
+    unit = (st.get("attributes") or {}).get("unit_of_measurement")
+    return ("%s %s" % (raw, unit)) if unit else raw
+
+def prefill_for(d, key, states):
+    """Empty fields of a person that a linked entity can fill: [{section, field, row, label, value, entity}]."""
+    p = d["household"].get(key) or d["friends"].get(key) or {}
+    data = PD.migrate(((d.get("profiles") or {}).get(key) or {}).get("data") or {})
+    out = []
+    for sec in PD.SECTIONS:
+        vals = data.get(sec["key"], {})
+        for f in sec["fields"]:
+            e = vals.get(f["key"] + "__entity")
+            if e and not f.get("hide") and f["type"] in ("text", "time", "date", "number"):
+                have = any(not PD.empty(p.get(k)) for k in PD.legacy_keys(f)) if f.get("legacy") else not PD.empty(vals.get(f["key"]))
+                v = entity_value(f, states.get(e))
+                if v and not have:
+                    out.append({"section": sec["key"], "field": f["key"], "row": None, "label": PD._tl(f), "value": v, "entity": e})
+            if f["type"] == "items":
+                for i, row in enumerate(vals.get(f["key"], [])):
+                    e = row.get("entity")
+                    if not e:
+                        continue
+                    for sf in f["fields"]:
+                        if sf["type"] == "date" and PD.empty(row.get(sf["key"])):
+                            v = entity_value(sf, states.get(e))
+                            if v:
+                                who = row.get("name") or row.get("label") or row.get("nickname") or "row %d" % (i + 1)
+                                out.append({"section": sec["key"], "field": f["key"], "row": i, "sub": sf["key"],
+                                            "label": "%s: %s" % (who, sf["label"]), "value": v, "entity": e})
+    return out
+
+async def get_prefill(r):
+    key = r.query.get("person", "")
+    loop = asyncio.get_running_loop()
+    def job():
+        d = load()
+        if key not in d["household"] and key not in d["friends"]:
+            return {"ok": False, "error": "Save the person first."}
+        return {"ok": True, "rows": prefill_for(d, key, ha_states())}
+    return web.json_response(await loop.run_in_executor(None, job))
 
 async def get_suggest(r):
     key = r.query.get("person", "")
@@ -2435,6 +2651,9 @@ app.router.add_post("/api/data", post_data)
 app.router.add_get("/api/settings", get_settings)
 app.router.add_get("/api/entities", get_entities)
 app.router.add_get("/api/suggest", get_suggest)
+app.router.add_get("/api/birthday_scan", get_birthday_scan)
+app.router.add_get("/api/prefill_settings", get_prefill_settings)
+app.router.add_get("/api/prefill", get_prefill)
 app.router.add_get("/api/suggest_more", get_suggest_more)
 app.router.add_get("/api/house", get_house)
 app.router.add_post("/api/house", post_house)
