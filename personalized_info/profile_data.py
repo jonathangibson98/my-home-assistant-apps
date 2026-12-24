@@ -448,7 +448,7 @@ def sensor_profile(data, flags, states=None):
             v = vals.get(f["key"])
             e = vals.get(f["key"] + "__entity")
             if not empty(v) and not f.get("legacy") and not f.get("hide"):
-                sub[_tl(f)] = [x in _show(f, v, states).split(" | ")] if f["type"] == "items" else v
+                sub[_tl(f)] = [x for x in _show(f, v, states).split(" | ")] if f["type"] == "items" else v
             if e:
                 sub[_tl(f) + " (linked entity)"] = link_part(e, states)
         if sub:
