@@ -768,8 +768,10 @@ def covered_fields(d, p):
 def birthdays(d):
     today = datetime.date.today()
     out = []
-    for g in ("household", "friends"):
-        for k, p in d[g].items():
+    notable = (d.get("other") or {}).get("notable_people")
+    pool = [("household", d["household"]), ("friends", d["friends"]), ("other", notable if isinstance(notable, dict) else {})]
+    for g, members in pool:
+        for k, p in members.items():
             if not isinstance(p, dict):
                 continue
             _, b = birthday_of(p)
