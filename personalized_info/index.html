@@ -908,16 +908,42 @@ function notablePage() {
   if (!grp || !(k in grp)) { PERSON = null; return people(); }
   if (Array.isArray(grp[k])) grp[k] = {name: noteName(k, null), notes: grp[k]};   // a picture needs somewhere to live
   const o = grp[k];
+  const txt = (key, label, ph) => [h('label', {textContent: label}), h('input', {type: 'text', value: o[key] || '', placeholder: ph || '', oninput: e => { o[key] = e.target.value; touch(); }})];
+  const tags = (key, label) => [h('label', {textContent: label}), tagsWidget(() => asList(o[key]), v => { o[key] = v; touch(); })];
+  const cnt = keys => keys.filter(x => !emptyVal(o[x])).length;
+  const tag = (keys) => { const n = cnt(keys); return n ? h('span', {className: 'now', textContent: '  ' + n + ' set'}) : null; };
   const ta = h('textarea', {value: noteLines(o).join('\n'), oninput: () => { o.notes = lines(ta); touch(); }});
-  return h('div', {},
+  const dates = () => {   // important dates: a label and a date per row
+    const box = h('div'), rows = h('div');
+    const paint = () => {
+      const arr = Array.isArray(o.dates) ? o.dates : (o.dates = []);
+      rows.replaceChildren(...arr.map((r, i) => h('div', {className: 'rel'},
+        h('input', {type: 'text', value: r.label || '', placeholder: 'What (anniversary, met, moved...)', oninput: e => { r.label = e.target.value; touch(); }}),
+        h('input', {type: 'date', value: r.date || '', oninput: e => { r.date = e.target.value; touch(); }}),
+        h('button', {className: 'del', textContent: 'Remove', onclick: () => { arr.splice(i, 1); touch(); paint(); }}))));
+    };
+    paint();
+    box.append(rows, h('div', {className: 'add'}, h('button', {className: 'ghost', textContent: '+ Add a date', onclick: () => { (o.dates = Array.isArray(o.dates) ? o.dates : []).push({label: '', date: ''}); touch(); paint(); }})));
+    return box;
+  };
+  const f = h('div', {},
     h('div', {className: 'row'}, h('button', {className: 'ghost', textContent: '← Everyone', onclick: () => { PERSON = null; draw(); window.scrollTo(0, 0); }})),
-    h('div', {className: 'phead'}, avatar(notablePic(k, o), noteName(k, o), 'big'), h('div', {}, h('h1', {textContent: noteName(k, o)}), h('div', {className: 'note', textContent: 'Notable person'}))),
-    photoRow('person', 'notable_' + k, o),
-    h('label', {textContent: 'Name'}), h('input', {type: 'text', value: o.name || '', oninput: e => { o.name = e.target.value; touch(); }}),
-    h('label', {textContent: 'Notes (one per line)'}), ta,
-    h('div', {className: 'add'}, h('button', {className: 'del', textContent: 'Delete', onclick: () => {
-      if (confirm('Delete ' + noteName(k, o) + '?')) { delete grp[k]; PERSON = null; touch(); draw(); window.scrollTo(0, 0); }
-    }})));
+    h('div', {className: 'phead'}, avatar(notablePic(k, o), nice(noteName(k, o)), 'big'), h('div', {}, h('h1', {textContent: nice(noteName(k, o))}), h('div', {className: 'note', textContent: o.relation || 'Notable person'}))),
+    photoRow('person', 'notable_' + k, o));
+  f.append(card('nb' + k, h('span', {}, '🙂 Basics', tag(['name', 'nickname', 'relation', 'related_to', 'lives', 'job'])),
+    h('div', {}, ...txt('name', 'Name'), ...txt('nickname', 'Nickname'), ...txt('relation', 'How you know them', 'friend of Jon, MJ\'s dad, coworker...'),
+      ...txt('related_to', 'Goes with / related to', 'who they are connected to'), ...txt('lives', 'Where they live'), ...txt('job', 'Work or school'))));
+  f.append(card('nd' + k, h('span', {}, '🎂 Dates', tag(['birthday', 'dates'])),
+    h('div', {}, h('label', {textContent: 'Birthday'}), h('input', {type: 'date', value: /^\d{4}-\d{2}-\d{2}$/.test(o.birthday || '') ? o.birthday : '', oninput: e => { o.birthday = e.target.value; touch(); }}),
+      h('div', {className: 'hint', textContent: 'Shows up in the birthday countdowns with everyone else.'}),
+      h('div', {className: 'sub', textContent: 'OTHER DATES'}), dates())));
+  f.append(card('nl' + k, h('span', {}, '❤️ Likes and gifts', tag(['interests', 'favorites', 'dislikes', 'gift_ideas'])),
+    h('div', {}, ...tags('interests', 'Interests and hobbies'), ...txt('favorites', 'Favorite things', 'food, team, music...'), ...tags('dislikes', 'Dislikes'), ...tags('gift_ideas', 'Gift ideas'))));
+  f.append(card('nn' + k, h('span', {}, '📝 Notes', tag(['notes'])), h('div', {}, h('label', {textContent: 'Things to remember (one per line)'}), ta)));
+  f.append(h('div', {className: 'add'}, h('button', {className: 'del', textContent: 'Delete', onclick: () => {
+    if (confirm('Delete ' + noteName(k, o) + '?')) { delete grp[k]; PERSON = null; touch(); draw(); window.scrollTo(0, 0); }
+  }})));
+  return f;
 }
 
 const asList = v => Array.isArray(v) ? v.map(String).filter(Boolean) : (v == null || v === '' ? [] : [String(v)]);
@@ -1311,7 +1337,7 @@ function people() {
       grid.append(h('div', {className: 'person', tabIndex: 0, role: 'button',
         onclick: () => { PERSON = {g: 'notable', k}; draw(); window.scrollTo(0, 0); },
         onkeydown: e => { if (e.key === 'Enter') { PERSON = {g: 'notable', k}; draw(); window.scrollTo(0, 0); } }},
-        avatar(notablePic(k, v), nm), h('div', {textContent: nm}), h('div', {className: 'note', textContent: noteLines(v)[0] || ' '})));
+        avatar(notablePic(k, v), nm), h('div', {textContent: nm}), h('div', {className: 'note', textContent: (v && v.relation) || noteLines(v)[0] || ' '})));
     }
     f.append(grid, h('div', {className: 'row'}, h('button', {className: 'ghost', textContent: '+ Add notable person', onclick: () => {
       const n = prompt('Name?');

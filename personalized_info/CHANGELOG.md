@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.2
+
+- **Notable people have real fields.** Four cards instead of one text box: Basics (name, nickname, how you know them, who they go with, where they live, work or school), Dates (birthday and any other dates), Likes and gifts (interests, favorites, dislikes, gift ideas), and Notes. Everything already saved stays as it was. Their birthdays now join the birthday countdowns, and all the fields are in the sensor.
+
 ## 2.7.1
 
 - **Names always start with a capital.** jon, JON and Jon all show as Jon (mj shows as Mj) on the People page, in the sensors and for the AI. Your saved display name is not changed.
