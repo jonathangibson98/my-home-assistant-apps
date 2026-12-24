@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0
+
+- **Fewer sections.** Eleven became seven: About; Work, school and routine; Likes, sizes and gifts; Vehicles; Dates, family and pets; Private (contact, health and memberships, off for the sensor and the AI by default); Notes and custom fields. "Your own fields" now sits at the bottom of Notes, and the two AI cards are one. Everything already saved moves over by itself.
+- **The main vehicle has the same details as the others**: nickname, year, make, model, color, plate, registration, insurance and service due dates (with countdowns) and a linked entity. Year, make and model keep your old "main vehicle" field in sync, and a button splits what you had saved into the three boxes.
+- **Link a Home Assistant entity almost anywhere**: weight, next checkup, wake and bed times, leave and home times, the main vehicle, and every list row (vehicles, medications, important dates, family and pets, memberships, custom fields). The live value is on the sensor and in the text your AI reads. A linked date helper fills a date you left empty.
+- **The AI fill knows your entities.** It gets a list of entities that match what is saved about the person and can fill in the links. Invented entity ids are thrown away.
+
 ## 2.5.0
 
 - Work: new **Next check** line for biweekly (or any length) pay that runs one period behind: the hours going on the next paycheck, the dates, each week, and overtime. Also in the sensors and what the AI is told. Needs a payday entered.

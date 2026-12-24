@@ -1272,8 +1272,17 @@ function itemsWidget(fd, get, set) {
   }})));
   draw2(); return box;
 }
+function entInput(get, set) {   // an entity id with suggestions, and the entity's name under it
+  const inp = h('input', {type: 'text', value: get() || '', placeholder: 'entity id (optional)', oninput: e => { set(e.target.value.trim().toLowerCase()); upd(); }});
+  inp.setAttribute('list', 'ents');
+  const nm = h('div', {className: 'hint'});
+  const upd = () => { const e = ENTS.find(x => x.id === (get() || '')); nm.textContent = e ? '→ ' + e.name : ''; };
+  upd();
+  return h('div', {}, inp, nm);
+}
 function widget(fd, get, set) {
   const v = get(), t = fd.type;
+  if (t === 'entity') return entInput(get, set);
   if (t === 'long') return h('textarea', {value: v || '', oninput: e => set(e.target.value)});
   if (t === 'select') {
     const s = h('select', {onchange: e => set(e.target.value)}, ...fd.options.map(o => h('option', {value: o, textContent: o || '(not set)'})));
@@ -1369,26 +1378,50 @@ function homeWidget(fd, k, p) {
   return box;
 }
 
-function sectionCard(sec, k, p, prof) {
+function sectionCard(sec, k, p, prof, tail, tailCount) {
   const data = prof.data[sec.key] = prof.data[sec.key] || {};
   const flags = prof.flags[sec.key] = prof.flags[sec.key] || {sensor: sec.sensor, ai: sec.ai};
   const get = fd => fd.legacy ? ownGet(fd, p) : data[fd.key];
-  const set = (fd, v) => { if (fd.legacy) ownSet(fd, p, v); else data[fd.key] = v; touch(); };
-  const n = sec.fields.filter(fd => !emptyVal(get(fd))).length;
+  const lf = sec.fields.find(fd => fd.key === 'main_vehicle');
+  const set = (fd, v) => {
+    if (fd.legacy) ownSet(fd, p, v); else data[fd.key] = v;
+    if (['main_year', 'main_make', 'main_model'].includes(fd.key) && lf) {   // the main vehicle's own field stays "year make model"
+      const txt = [data.main_year, data.main_make, data.main_model].filter(Boolean).join(' ');
+      if (txt) ownSet(lf, p, txt);
+    }
+    touch();
+  };
+  const setEnt = (fd, v) => { if (v) data[fd.key + '__entity'] = v; else delete data[fd.key + '__entity']; touch(); };
+  const n = sec.fields.filter(fd => !fd.hide && !emptyVal(get(fd))).length + sec.fields.filter(fd => fd.ent && data[fd.key + '__entity']).length;
   const body = h('div', {}, h('p', {className: 'note', textContent: sec.hint}),
     h('label', {className: 'pickrow'}, h('input', {type: 'checkbox', checked: !!flags.sensor, onchange: e => { flags.sensor = e.target.checked; touch(); }}),
       'Show on the sensors (and so to your AI tasks)'));
-  if (sec.fields.some(fd => fd.legacy)) body.append(h('div', {className: 'hint', textContent: 'Fields marked ↔ are your own fields. They are saved under the names you already use, so nothing that read them before changes.'}));
+  if (sec.fields.some(fd => fd.legacy && !fd.hide)) body.append(h('div', {className: 'hint', textContent: 'Fields marked ↔ are your own fields. They are saved under the names you already use, so nothing that read them before changes.'}));
+  if (sec.fields.some(fd => fd.ent)) body.append(h('div', {className: 'hint', textContent: 'Under a field you can link a Home Assistant entity (optional). Its live value then shows on the sensor and to your AI tasks.'}));
   sec.fields.forEach(fd => {
+    if (fd.group) body.append(h('div', {className: 'sub', textContent: fd.group.toUpperCase()}));
+    if (fd.hide) {   // the main vehicle's old single field: offer to split it, and link an entity
+      const old = String(get(fd) || '').trim();
+      if (old && !data.main_year && !data.main_make && !data.main_model) {
+        body.append(h('div', {className: 'hint', textContent: 'Saved before as "' + old + '".'}), h('div', {className: 'add'}, h('button', {className: 'ghost', textContent: 'Split it into year, make and model', onclick: () => {
+          const t = old.split(/\s+/), yr = /^\d{4}$/.test(t[0]) ? t.shift() : '';
+          data.main_year = yr; data.main_make = t.shift() || ''; data.main_model = t.join(' '); touch(); draw();
+        }})));
+      }
+      body.append(h('label', {textContent: 'Main vehicle: linked Home Assistant entity (optional)'}), widget({type: 'entity'}, () => data[fd.key + '__entity'], v => setEnt(fd, v)));
+      return;
+    }
     if (fd.key === 'birthday') { body.append(h('label', {textContent: 'Birthday ↔'}), birthdayWidget(fd, p)); return; }
     if (fd.key === 'lives_in') { body.append(h('label', {textContent: 'Home ↔'}), homeWidget(fd, k, p)); return; }
     body.append(h('label', {textContent: fd.label + (fd.legacy ? ' ↔' : '') + (fd.hint ? ' (' + fd.hint + ')' : '')}),
       widget(fd, () => get(fd), v => set(fd, v)));
+    if (fd.ent) body.append(h('div', {className: 'entlink'}, h('div', {className: 'hint', textContent: 'Linked entity for ' + fd.label.toLowerCase()}), widget({type: 'entity'}, () => data[fd.key + '__entity'], v => setEnt(fd, v))));
   });
   body.append(...roleInputs(p, sec.key));
   if (sec.key === 'about') body.append(findLinks(k, p));
   if (sec.key === 'notes' && PERSON) { const more = extraLinks(PERSON.g, k, p); if (more) body.append(h('div', {className: 'sub', textContent: 'OTHER HOME ASSISTANT ENTITIES'}), more); }
-  const total = n + linkCount(p, sec.key);
+  if (tail) body.append(tail);
+  const total = n + linkCount(p, sec.key) + (tailCount || 0);
   return card('s' + k + sec.key, h('span', {}, sec.icon + ' ' + sec.title, total ? h('span', {className: 'now', textContent: '  ' + total + ' set'}) : null), body);
 }
 
@@ -1510,16 +1543,15 @@ function personPage() {
     h('div', {className: 'hint', textContent: 'How their name is written everywhere: on this page, in the sensors and for the AI. Leave it empty to use "' + k + '".'}),
     statsCard(k, p));
   f.append(card('rel' + k, '💞 Relationships (' + relsOf(k).length + ')', relBody(k)));
-  f.append(card('fill' + k, '✨ Fill the sections with AI', aiFillCard(g, k, p)));
-  SCHEMA.forEach(sec => f.append(sectionCard(sec, k, p, prof)));
+  f.append(card('fill' + k, '✨ AI: fill the sections and help', h('div', {}, aiFillCard(g, k, p), h('div', {className: 'sub', textContent: 'MORE AI HELP'}), aiBox(g, k, p))));
   const hidden = [...Object.keys(RESERVED), ...Object.keys(covered(k, p)), ...boundKeys(), 'name'];
   const extra = Object.keys(p).filter(x => !hidden.includes(x)).length;
-  f.append(card('more' + k, '✏️ Your own fields' + (extra ? ' (' + extra + ')' : ''), h('div', {},
-      h('p', {className: 'note', textContent: 'Anything that has no spot in the sections above. Fields that do (birthday, job, hobbies, car, friends...) are edited in their section, so they are not listed here.'}),
+  const own = h('div', {}, h('div', {className: 'sub', textContent: 'MORE OF YOUR OWN FIELDS'}),
+      h('p', {className: 'note', textContent: 'Anything that has no spot in the sections. Fields that do (birthday, job, hobbies, car, friends...) are edited in their section, so they are not listed here.'}),
       coveredNote(k, p), fields(p, hidden),
-      extra ? null : h('div', {className: 'note', textContent: 'No extra fields yet.'}), quickAdd(p), adder(p, RESERVED))),
-    card('ai' + k, '✨ AI help', aiBox(g, k, p)),
-    card('pl' + k, '📍 Places', placeLinks(p)),
+      extra ? null : h('div', {className: 'note', textContent: 'No extra fields yet.'}), quickAdd(p), adder(p, RESERVED));
+  SCHEMA.forEach(sec => f.append(sectionCard(sec, k, p, prof, sec.key === 'notes' ? own : null, sec.key === 'notes' ? extra : 0)));
+  f.append(card('pl' + k, '📍 Places', placeLinks(p)),
     h('div', {className: 'add'}, h('button', {className: 'del', textContent: 'Delete person', onclick: () => {
       if (confirm('Delete ' + (p.name || k) + ', their profile and their music?')) {
         delete D[g][k]; delete D.music[k]; delete D.profiles[k]; D.relationships = (D.relationships || []).filter(r => r.a !== k && r.b !== k); PERSON = null; touch(); draw(); window.scrollTo(0, 0);
@@ -1564,8 +1596,8 @@ function quickAdd(p) {
 /* ---------- Home Assistant links ---------- */
 // each Home Assistant link lives in the section it belongs to
 let extraLinks = () => null;   // extra_links.js fills this in: any other entities about the person
-const SECTION_ROLES = {about: ['person', 'location'], contact: ['phone', 'notify'], work: ['at_work', 'work_hours', 'day_off'],
-  routine: ['asleep'], likes: ['gaming'], dates: ['calendar']};
+const SECTION_ROLES = {about: ['person', 'location'], private: ['phone', 'notify'], work: ['at_work', 'work_hours', 'day_off', 'asleep'],
+  likes: ['gaming'], dates: ['calendar']};
 const rolesFor = sec => Object.keys(ROLES).filter(r => (Object.keys(SECTION_ROLES).find(s => SECTION_ROLES[s].includes(r)) || 'notes') === sec);
 const linkCount = (p, sec) => rolesFor(sec).filter(r => p.links && p.links[r]).length;
 function roleInputs(p, sec) {

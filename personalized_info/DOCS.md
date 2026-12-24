@@ -12,7 +12,7 @@
 The **People** tab shows everyone as a card: picture, where they are now, and how much of their profile is filled in. Tap a card to open that person. They have, from the top:
 
 - a **picture** (add your own, or use a link; without one it shows their Home Assistant person picture) and a summary: age, sign, birthday countdown, what is coming up in the next 30 days, and an optional **AI summary**
-- **profile sections**: About, Contact, Work and school, Health, Daily routine, Likes, Sizes and gifts, Vehicles, Important dates, Family friends and pets, Memberships, Notes and custom fields. Each has a **Show on the sensors** switch. Contact, Health and Memberships start off, because anything on a sensor can be read by anyone with Home Assistant access
+- **profile sections**: About; Work, school and routine; Likes, sizes and gifts; Vehicles (a main vehicle with the same details as the others); Dates, family and pets; Private (contact, health and memberships); Notes and custom fields. Each has a **Show on the sensors** switch. Private starts off, because anything on a sensor can be read by anyone with Home Assistant access
 - **Your own fields**, **AI help**, **Places** and **Home Assistant** links (see below)
 
 Birthday, nickname, pronouns, favorite teams and games in the profile are the same fields as under Your own fields, so nothing is entered twice. Please don't store passwords, card numbers or ID numbers: there are no fields for them on purpose.
@@ -23,7 +23,7 @@ Each person also gets **`sensor.person_profile_<name>`** (state: what they are d
 
 ## Birthday, home and Home Assistant links
 
-Birthday is a date picker (tick "I don't know the year" for month and day only). Home is either a typed address or a linked Home Assistant zone; picking a zone links the person to a home place with that zone. Each Home Assistant entity link is in the section it belongs to (person and location in About, phone and notifications in Contact, at work and work hours in Work, asleep in Routine, game console in Likes, calendar in Dates). Your own fields lists only what has no section.
+Birthday is a date picker (tick "I don't know the year" for month and day only). Home is either a typed address or a linked Home Assistant zone; picking a zone links the person to a home place with that zone. Each Home Assistant entity link is in the section it belongs to (person and location in About, phone and notifications in Private, at work, work hours and asleep in Work, game console in Likes, calendar in Dates). Your own fields lists only what has no section.
 
 ## Relationships
 
@@ -39,7 +39,7 @@ Every person has a **Fill from what is saved (no AI)** button, and the People ta
 
 ## Let the AI fill the sections
 
-Open a person and use **✨ Fill the sections with AI**, or use **✨ Fill everyone's sections with AI** at the bottom of the People tab. Your AI Task (the `ai_task_entity` option, the Default AI in ⚙️ Settings, or the first AI Task it finds) reads everything saved about the person, whatever the field names are, and files it into the sections. It never overwrites something already filled in, only adds, and it reads and writes the same fields as above. Check the result, then press **Save changes**. Tick "also remove the old fields it moved" if you don't want the old copies. What is on the page is sent to your AI provider.
+Open a person and use **✨ AI: fill the sections and help**, or use **✨ Fill everyone's sections with AI** at the bottom of the People tab. Your AI Task (the `ai_task_entity` option, the Default AI in ⚙️ Settings, or the first AI Task it finds) reads everything saved about the person, whatever the field names are, and files it into the sections. It never overwrites something already filled in, only adds, and it reads and writes the same fields as above. Check the result, then press **Save changes**. Tick "also remove the old fields it moved" if you don't want the old copies. What is on the page is sent to your AI provider.
 
 ## Your own fields and the sections are the same data
 
@@ -182,3 +182,9 @@ Moving from AppDaemon: remove the two apps from `apps.yaml`, restart Home Assist
 ## Compact info sensor
 
 Turn on **Compact info sensor** in the add-on's Configuration tab to keep the full info sensor, with each person's music cut to a few genres and artists, their work stats added and your upcoming releases included. The person profile, work hours and release entities are not created; the pages here work as before, and the music sensor stays.
+
+## Linking entities to any field
+
+Wherever it makes sense, a field has an optional **linked entity** under it: weight, next checkup, wake time, bedtime, leave and home times, the main vehicle, and a row's entity on every list (more vehicles, medications, important dates, people and pets, subscriptions, custom fields). The live value goes into the info sensor and into the text your AI tasks read, like `Weight: 180 (linked entity: sensor.scale = 81.2 kg)`. A linked date helper also fills in a date you left empty (a renewal, a birthday, a checkup), so the countdown works. The **AI fill** is given a list of entities that match what is saved about the person and may suggest links; it can only use entities that exist, and you check the result before saving.
+
+Sections that used to be separate (Contact, Health, Memberships, Daily routine, Sizes, Family) were merged into the ones above. Everything saved keeps working: it moves into its new section the first time the page or the sensor reads it.

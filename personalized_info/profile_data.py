@@ -27,6 +27,8 @@ def F(key, label, typ="text", hint="", **kw):
     return {"key": key, "label": label, "type": typ, "hint": hint, **kw}
 
 
+ENT = "Linked Home Assistant entity (optional)"
+
 SECTIONS = [
     {"key": "about", "title": "About", "icon": "🙂", "sensor": True, "ai": True,
      "hint": "The basics. Birthday gives age, zodiac sign and a countdown to the next one.",
@@ -39,82 +41,76 @@ SECTIONS = [
          F("traits", "Personality traits", "tags", legacy="traits"),
          F("relationship", "Who they are to you", "text", "partner, son, best friend, coworker...", legacy=["relationship", "role", "relation"]),
          F("languages", "Languages", "tags"),          F("bio", "A few lines about them", "long")]},
-    {"key": "contact", "title": "Contact", "icon": "📇", "sensor": False, "ai": False,
-     "hint": "Off by default for the sensor and the AI (turn them on above if you want them there).",
+    {"key": "work", "title": "Work, school & routine", "icon": "💼", "sensor": True, "ai": True,
+     "hint": "Their job, school and usual day. For their hours and schedule, link the Work Hours sensor under Home Assistant. Link an entity to a time (an alarm, a helper) and the AI sees its live value.",
      "fields": [
-         F("phone", "Phone"), F("phone2", "Other phone"), F("email", "Email"), F("address", "Home address"),
-         F("social", "Social media handles", "tags"),
-         F("emergency", "Emergency contacts", "items", fields=[F("name", "Name"), F("relation", "Relation"), F("phone", "Phone")])]},
-    {"key": "work", "title": "Work & school", "icon": "💼", "sensor": True, "ai": True,
-     "hint": "For their hours and schedule, link the Work Hours sensor under Linked entities.",
-     "fields": [
-         F("employer", "Employer"), F("job_title", "Job or occupation", legacy=["occupation", "job", "job_title", "works_as"]), F("work_address", "Work address"),
+         F("employer", "Employer", group="Work & school"), F("job_title", "Job or occupation", legacy=["occupation", "job", "job_title", "works_as"]), F("work_address", "Work address"),
          F("work_phone", "Work phone"), F("boss", "Boss or supervisor"), F("coworkers", "Coworkers", "tags"),
          F("school", "School"), F("studying", "Grade or what they study"),
-         F("work_notes", "Work notes (shifts, pay day, uniform...)", "long")]},
-    {"key": "health", "title": "Health", "icon": "🩺", "sensor": False, "ai": False,
-     "hint": "Private: off by default. Anything you turn on goes into a Home Assistant sensor, so think about who can see it.",
-     "fields": [
-         F("blood_type", "Blood type", "select", options=BLOOD), F("height", "Height"), F("weight", "Weight"),
-         F("allergies", "Allergies", "tags"), F("conditions", "Conditions", "tags"),
-         F("medications", "Medications", "items", fields=[F("name", "Name"), F("dose", "Dose"), F("when", "When")]),
-         F("doctor", "Doctor"), F("doctor_phone", "Doctor phone"), F("dentist", "Dentist"), F("pharmacy", "Pharmacy"),
-         F("insurance", "Insurance provider"), F("next_checkup", "Next checkup", "date"),
-         F("health_notes", "Health notes", "long")]},
-    {"key": "routine", "title": "Daily routine", "icon": "⏰", "sensor": True, "ai": True,
-     "hint": "Usual patterns, so the AI can tell what is normal for them.",
-     "fields": [
-         F("wake_time", "Usually wakes up", "text", "for example 5:00 AM", legacy=["usual_wake_time", "wake_time"]),
-         F("bedtime", "Usually goes to bed", "text", "for example 10:30 PM", legacy=["usual_bedtime", "bedtime"]),
-         F("transportation", "How they get around", "text", legacy="transportation"),
-         F("leave_time", "Usually leaves home", "time"), F("home_time", "Usually gets home", "time"),
+         F("work_notes", "Work notes (shifts, pay day, uniform...)", "long"),
+         F("wake_time", "Usually wakes up", "text", "for example 5:00 AM", legacy=["usual_wake_time", "wake_time"], ent=True, group="Daily routine"),
+         F("bedtime", "Usually goes to bed", "text", "for example 10:30 PM", legacy=["usual_bedtime", "bedtime"], ent=True),
+         F("transportation", "How they get around", "text", legacy="transportation", ent=True),
+         F("leave_time", "Usually leaves home", "time", ent=True), F("home_time", "Usually gets home", "time", ent=True),
          F("work_days", "Work days", "tags", "Monday, Tuesday..."), F("workout_days", "Workout days", "tags"),
          F("routine_notes", "Anything else about their routine", "long")]},
-    {"key": "likes", "title": "Likes & preferences", "icon": "❤️", "sensor": True, "ai": True,
-     "hint": "Great for gift ideas, what to cook, what to put on.",
+    {"key": "likes", "title": "Likes, sizes & gifts", "icon": "❤️", "sensor": True, "ai": True,
+     "hint": "Great for gift ideas, what to cook, what to put on, and what size to buy.",
      "fields": [
-         F("favorite_foods", "Favorite foods", "tags"), F("favorite_drinks", "Favorite drinks", "tags"),
+         F("favorite_foods", "Favorite foods", "tags", group="Likes"), F("favorite_drinks", "Favorite drinks", "tags"),
          F("coffee_order", "Coffee or drink order"), F("snacks", "Snacks", "tags"),
          F("dislikes", "Dislikes", "tags"), F("diet", "Diet or food rules", "tags"),
          F("favorite_restaurants", "Favorite restaurants", "tags"), F("favorite_stores", "Favorite stores", "tags"),
-         F("music", "Music and artists", "tags"), F("movies", "Movies", "tags"), F("shows", "Shows", "tags"),
+         F("music", "Music and artists", "tags", ent=True), F("movies", "Movies", "tags"), F("shows", "Shows", "tags"),
          F("games", "Games", "tags", legacy="games"), F("hobbies", "Hobbies", "tags", legacy="hobbies"), F("psn_id", "PSN ID", "text", legacy="psn_id"), F("sports_teams", "Sports teams", "tags", legacy=["favorite_teams", "sports", "sports_teams", "teams"]),
-         F("favorite_colors", "Favorite colors", "tags"), F("scents", "Scents", "tags")]},
-    {"key": "sizes", "title": "Sizes & gifts", "icon": "🎁", "sensor": True, "ai": True,
-     "hint": "So you never have to guess.",
-     "fields": [
-         F("shirt", "Shirt size"), F("pants", "Pants size"), F("shoes", "Shoe size"), F("ring", "Ring size"),
+         F("favorite_colors", "Favorite colors", "tags"), F("scents", "Scents", "tags"),
+         F("shirt", "Shirt size", group="Sizes & gifts"), F("pants", "Pants size"), F("shoes", "Shoe size"), F("ring", "Ring size"),
          F("hat", "Hat size"), F("gift_ideas", "Gift ideas", "tags"),
          F("wishlist", "Wish list", "items", fields=[F("item", "Item"), F("link", "Link", "url"), F("got_it", "Got it", "check")])]},
     {"key": "vehicles", "title": "Vehicles", "icon": "🚗", "sensor": True, "ai": True,
-     "hint": "Due dates show up as countdowns.",
+     "hint": "The main vehicle and any others. Due dates show up as countdowns. Link an entity (a car sensor or tracker) and the AI sees its live state.",
      "fields": [
-         F("main_vehicle", "Main vehicle", "text", "year make model", legacy=["car", "vehicle", "truck"]),
-         F("cars", "More vehicles, with due dates", "items", fields=[
+         F("main_nickname", "Nickname", tl="Main vehicle nickname", group="Main vehicle"), F("main_year", "Year", tl="Main vehicle year"), F("main_make", "Make", tl="Main vehicle make"), F("main_model", "Model", tl="Main vehicle model"),
+         F("main_color", "Color", tl="Main vehicle color"), F("main_plate", "Plate", tl="Main vehicle plate"),
+         F("main_registration_due", "Registration due", "date", tl="Main vehicle registration due"), F("main_insurance_due", "Insurance due", "date", tl="Main vehicle insurance due"),
+         F("main_service_due", "Next service", "date", tl="Main vehicle next service"),
+         F("main_vehicle", "Main vehicle", "text", "kept in sync from the year, make and model below", legacy=["car", "vehicle", "truck"], ent=True, hide=True),
+         F("cars", "More vehicles", "items", "with due dates", tl="More vehicles", group="More vehicles", fields=[
              F("nickname", "Nickname"), F("year", "Year"), F("make", "Make"), F("model", "Model"), F("color", "Color"),
              F("plate", "Plate"), F("registration_due", "Registration due", "date"), F("insurance_due", "Insurance due", "date"),
-             F("service_due", "Next service", "date"), F("entity", "Home Assistant entity (optional)")])]},
-    {"key": "dates", "title": "Important dates", "icon": "📅", "sensor": True, "ai": True,
-     "hint": "Anniversaries, a started-the-job date, a memorial. Tick Every year for ones that repeat.",
+             F("service_due", "Next service", "date"), F("entity", ENT, "entity")])]},
+    {"key": "dates", "title": "Dates, family & pets", "icon": "📅", "sensor": True, "ai": True,
+     "hint": "Anniversaries, a started-the-job date, a memorial; relatives and pets with details. Tick Every year for dates that repeat. Who is dating or friends with whom is linked in the Relationships card. A linked entity can supply a date (a date helper) or a pet's live state.",
      "fields": [
-         F("important", "Dates", "items", fields=[F("label", "What"), F("date", "Date", "date"), F("yearly", "Every year", "check")])]},
-    {"key": "family", "title": "Family, friends & pets", "icon": "👨‍👩‍👧", "sensor": True, "ai": True,
-     "hint": "Relatives and pets with details. Who is dating or friends with whom is linked in the Relationships card.",
+         F("important", "Important dates", "items", "", group="Important dates", fields=[F("label", "What"), F("date", "Date", "date"), F("yearly", "Every year", "check"), F("entity", ENT, "entity")]),
+         F("people", "People and pets, with details", "items", group="Family, friends & pets", fields=[
+             F("name", "Name"), F("relation", "Relation (mom, dog, best friend...)"), F("birthday", "Birthday", "date"), F("notes", "Notes"), F("entity", ENT, "entity")])]},
+    {"key": "private", "title": "Private: contact, health & memberships", "icon": "🔒", "sensor": False, "ai": False,
+     "hint": "Off by default for the sensor and the AI. Anything you turn on goes into a Home Assistant sensor, so think about who can see it. Never put passwords here.",
      "fields": [
-         F("people", "People and pets, with details", "items", fields=[
-             F("name", "Name"), F("relation", "Relation (mom, dog, best friend...)"), F("birthday", "Birthday", "date"), F("notes", "Notes")])]},
-    {"key": "subscriptions", "title": "Memberships & subscriptions", "icon": "🔁", "sensor": False, "ai": False,
-     "hint": "Renewal dates become countdowns. Never put passwords here.",
-     "fields": [
-         F("subs", "Memberships and subscriptions", "items", fields=[
-             F("name", "Name"), F("cost", "Cost"), F("renews", "Renews on", "date"), F("notes", "Notes")])]},
+         F("phone", "Phone", group="Contact"), F("phone2", "Other phone"), F("email", "Email"), F("address", "Home address"),
+         F("social", "Social media handles", "tags"),
+         F("emergency", "Emergency contacts", "items", fields=[F("name", "Name"), F("relation", "Relation"), F("phone", "Phone")]),
+         F("blood_type", "Blood type", "select", options=BLOOD, group="Health"), F("height", "Height"), F("weight", "Weight", ent=True),
+         F("allergies", "Allergies", "tags"), F("conditions", "Conditions", "tags"),
+         F("medications", "Medications", "items", fields=[F("name", "Name"), F("dose", "Dose"), F("when", "When"), F("entity", ENT, "entity")]),
+         F("doctor", "Doctor"), F("doctor_phone", "Doctor phone"), F("dentist", "Dentist"), F("pharmacy", "Pharmacy"),
+         F("insurance", "Insurance provider"), F("next_checkup", "Next checkup", "date", ent=True),
+         F("health_notes", "Health notes", "long"),
+         F("subs", "Memberships and subscriptions", "items", "renewal dates become countdowns", group="Memberships & subscriptions", fields=[
+             F("name", "Name"), F("cost", "Cost"), F("renews", "Renews on", "date"), F("notes", "Notes"), F("entity", ENT, "entity")])]},
     {"key": "notes", "title": "Notes & custom fields", "icon": "📝", "sensor": True, "ai": True,
-     "hint": "Anything that does not fit above.",
+     "hint": "Anything that does not fit above. A custom field can be linked to an entity too.",
      "fields": [
          F("notes", "Notes", "long"), F("old_notes", "Notes from your own fields", "long", legacy="notes"),
          F("remember", "Things to remember", "long"),
-         F("custom", "Your own fields", "items", fields=[F("label", "Label"), F("value", "Value")])]},
+         F("custom", "Your own fields", "items", fields=[F("label", "Label"), F("value", "Value"), F("entity", ENT, "entity")])]},
 ]
+
+# Sections that used to be separate. Saved data under the old name moves into the new one, nothing is lost.
+MERGED = {"contact": "private", "health": "private", "subscriptions": "private", "routine": "work", "sizes": "likes", "family": "dates"}
+# A flag (sensor / AI) saved for the old section carries over to the one it became part of.
+FLAG_FROM = {"private": ["health"]}
 SECTION = {s["key"]: s for s in SECTIONS}
 
 
@@ -134,8 +130,54 @@ def _time(v):
     return "%02d:%s" % (int(m.group(1)), m.group(2)) if m else ""
 
 
+ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+NO_VALUE = ("unknown", "unavailable", "")
+
+
+def _entity(v):
+    v = str(v or "").strip().lower()
+    return v if ENTITY_ID.fullmatch(v) else ""
+
+
+def migrate(raw):
+    """Saved data under the names of sections that were merged moves into the section they became part of."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in raw.items() if k not in MERGED}
+    for old, new in MERGED.items():
+        if isinstance(raw.get(old), dict):
+            if not isinstance(out.get(new), dict):
+                out[new] = {}
+            for k, v in raw[old].items():
+                out[new].setdefault(k, v)
+    return out
+
+
+def live(eid, states):
+    """(friendly name, 'state unit') of a linked entity, or None when there is nothing to say yet."""
+    st = (states or {}).get(eid)
+    if not st or st.get("state") in NO_VALUE:
+        return None
+    a = st.get("attributes") or {}
+    unit = a.get("unit_of_measurement")
+    val = ("%s %s" % (st["state"], unit)) if unit else str(st["state"])
+    return str(a.get("friendly_name") or eid), val[:200]
+
+
+def link_part(eid, states):
+    """'sensor.x = 5 kg' (or just the id when there is no live value) for the sensor and the AI text."""
+    lv = live(eid, states)
+    return "%s = %s" % (eid, lv[1]) if lv else eid
+
+
+def _live_date(eid, states):
+    st = (states or {}).get(eid)
+    return _d(st.get("state")) if st and st.get("state") not in NO_VALUE else None
+
+
 def clean_value(f, v):
     t = f["type"]
+    if t == "entity":
+        return _entity(v)
     if t in ("text", "url"):
         return _s(v, TEXT_MAX)
     if t == "long":
@@ -181,13 +223,16 @@ def empty(v):
 def clean_data(raw):
     """{section: {field: value}} with only known sections and fields, and only values that are filled in."""
     out = {}
-    raw = raw if isinstance(raw, dict) else {}
+    raw = migrate(raw)
     for sec in SECTIONS:
         src = raw.get(sec["key"])
         if not isinstance(src, dict):
             continue
         vals = {}
         for f in sec["fields"]:
+            ek = f["key"] + "__entity"
+            if f.get("ent") and _entity(src.get(ek)):
+                vals[ek] = _entity(src.get(ek))
             if f.get("legacy"):
                 continue
             if f["key"] in src:
@@ -205,6 +250,9 @@ def clean_flags(raw):
     out = {}
     for sec in SECTIONS:
         r = raw.get(sec["key"]) if isinstance(raw.get(sec["key"]), dict) else {}
+        for old in FLAG_FROM.get(sec["key"], []):
+            if not r and isinstance(raw.get(old), dict):
+                r = raw[old]
         out[sec["key"]] = {"sensor": bool(r["sensor"]) if "sensor" in r else sec["sensor"],
                            "ai": bool(r["ai"]) if "ai" in r else sec["ai"]}
     return out
@@ -265,9 +313,11 @@ def countdown(label, d, today, yearly=True, extra=None):
     return out
 
 
-def worked_out(data, today, birthday=None):
+def worked_out(data, today, birthday=None, states=None):
     """Age, zodiac, birthday countdown and every upcoming date. `birthday` is a datetime.date (or None) from the
-    person's own birthday field, which the rest of the add-on already uses."""
+    person's own birthday field, which the rest of the add-on already uses. `states` lets a linked date helper
+    supply a date that was left empty."""
+    data = migrate(data)
     out = {}
     bd = birthday
     if bd:
@@ -277,18 +327,21 @@ def worked_out(data, today, birthday=None):
                     "birthday_today": nb["days_until"] == 0, "turning": nb.get("turning")})
     events = []
     for r in data.get("dates", {}).get("important", []):
-        d = _d(r.get("date"))
+        d = _d(r.get("date")) or _live_date(r.get("entity"), states)
         if d:
             c = countdown(r.get("label") or "Date", d, today, bool(r.get("yearly")))
             if c:
                 events.append(c)
-    for r in data.get("family", {}).get("people", []):
-        d = _d(r.get("birthday"))
+    for r in data.get("dates", {}).get("people", []):
+        d = _d(r.get("birthday")) or _live_date(r.get("entity"), states)
         if d:
             c = countdown("%s's birthday" % r.get("name", "Someone"), d, today)
             if c:
                 events.append(c)
-    for r in data.get("vehicles", {}).get("cars", []):
+    v = data.get("vehicles", {})
+    main = {"nickname": v.get("main_nickname"), "make": v.get("main_make"), "model": v.get("main_model")}
+    cars = [dict(main, **{k: v.get("main_" + k) for k in ("registration_due", "insurance_due", "service_due")})] + list(v.get("cars", []))
+    for r in cars:
         nm = r.get("nickname") or ("%s %s" % (r.get("make", ""), r.get("model", ""))).strip() or "Vehicle"
         for k, lab in (("registration_due", "registration due"), ("insurance_due", "insurance due"), ("service_due", "service due")):
             d = _d(r.get(k))
@@ -296,13 +349,14 @@ def worked_out(data, today, birthday=None):
                 c = countdown("%s %s" % (nm, lab), d, today, False)
                 if c:
                     events.append(c)
-    for r in data.get("subscriptions", {}).get("subs", []):
-        d = _d(r.get("renews"))
+    priv = data.get("private", {})
+    for r in priv.get("subs", []):
+        d = _d(r.get("renews")) or _live_date(r.get("entity"), states)
         if d:
             c = countdown("%s renews" % (r.get("name") or "Subscription"), d, today, False)
             if c:
                 events.append(c)
-    d = _d(data.get("health", {}).get("next_checkup"))
+    d = _d(priv.get("next_checkup")) or _live_date(priv.get("next_checkup__entity"), states)
     if d:
         c = countdown("Checkup", d, today, False)
         if c:
@@ -324,13 +378,13 @@ def completeness(data, person=None):
     """Percent of the fields that have something in them. `person` is the person's own fields (for legacy ones)."""
     person = person if isinstance(person, dict) else {}
     total = sum(len(s["fields"]) for s in SECTIONS)
-    filled = sum(len(v) for v in data.values())
+    filled = sum(1 for sec in migrate(data).values() if isinstance(sec, dict) for k in sec if not k.endswith("__entity"))
     filled += sum(1 for s in SECTIONS for f in s["fields"] if f.get("legacy") and any(not empty(person.get(k)) for k in legacy_keys(f)))
     return min(100, round(100 * filled / total)) if total else 0
 
 
 # ---------- text for the sensor and the AI ----------
-def _show(f, v):
+def _show(f, v, states=None):
     if f["type"] == "tags":
         return ", ".join(v)
     if f["type"] == "check":
@@ -338,35 +392,52 @@ def _show(f, v):
     if f["type"] == "items":
         rows = []
         for r in v:
-            rows.append(", ".join("%s: %s" % (sf["label"], ("yes" if r[sf["key"]] else "no") if sf["type"] == "check" else r[sf["key"]])
-                                  for sf in f["fields"] if not empty(r.get(sf["key"]))))
+            bits = []
+            for sf in f["fields"]:
+                x = r.get(sf["key"])
+                if empty(x):
+                    continue
+                if sf["type"] == "entity":
+                    bits.append("linked entity: " + link_part(x, states))
+                else:
+                    bits.append("%s: %s" % (sf["label"], ("yes" if x else "no") if sf["type"] == "check" else x))
+            rows.append(", ".join(bits))
         return " | ".join(rows)
     return str(v)
 
 
-def section_text(sec, vals):
+def _tl(f):
+    return f.get("tl") or f["label"]
+
+
+def section_text(sec, vals, states=None):
     lines = []
     for f in sec["fields"]:
         v = vals.get(f["key"])
+        e = vals.get(f["key"] + "__entity")
         if not empty(v):
-            lines.append("%s: %s" % (f["label"], _show(f, v)))
+            lines.append("%s: %s" % (_tl(f), _show(f, v, states)) + (" (linked entity: %s)" % link_part(e, states) if e else ""))
+        elif e:
+            lines.append("%s (linked entity): %s" % (_tl(f), link_part(e, states)))
     return lines
 
 
-def profile_text(data, flags, target):
+def profile_text(data, flags, target, states=None):
     """target is 'sensor' or 'ai': only sections switched on for it."""
+    data = migrate(data)
     parts = []
     for sec in SECTIONS:
         if not flags.get(sec["key"], {}).get(target):
             continue
-        lines = section_text(sec, data.get(sec["key"], {}))
+        lines = section_text(sec, data.get(sec["key"], {}), states)
         if lines:
             parts.append("%s\n  " % sec["title"].upper() + "\n  ".join(lines))
     return "\n".join(parts)
 
 
-def sensor_profile(data, flags):
+def sensor_profile(data, flags, states=None):
     """The `profile` attribute: sections switched on for the sensor, as {section: {field label: value}}."""
+    data = migrate(data)
     out = {}
     for sec in SECTIONS:
         if not flags.get(sec["key"], {}).get("sensor"):
@@ -375,9 +446,11 @@ def sensor_profile(data, flags):
         sub = {}
         for f in sec["fields"]:
             v = vals.get(f["key"])
-            if empty(v) or f.get("legacy"):
-                continue
-            sub[f["label"]] = [x for x in _show(f, v).split(" | ")] if f["type"] == "items" else v
+            e = vals.get(f["key"] + "__entity")
+            if not empty(v) and not f.get("legacy") and not f.get("hide"):
+                sub[_tl(f)] = [x for x in _show(f, v, states).split(" | ")] if f["type"] == "items" else v
+            if e:
+                sub[_tl(f) + " (linked entity)"] = link_part(e, states)
         if sub:
             out[sec["title"]] = sub
     return out
