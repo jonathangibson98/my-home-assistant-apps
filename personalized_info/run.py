@@ -643,11 +643,15 @@ def clean_rels(raw, keys):
 def person_keys(d):
     return {k for g in ("household", "friends") for k, p in (d.get(g) or {}).items() if isinstance(p, dict)}
 
+def nice_name(t):
+    """jon / JON -> Jon, mj -> Mj: every word starts with a capital, the rest lowercase."""
+    return re.sub(r"\S+", lambda m: m.group(0)[:1].upper() + m.group(0)[1:].lower(), str(t))
+
 def person_name(d, k):
     if str(k).startswith("~"):
         return str(k)[1:]
     p = (d.get("household") or {}).get(k) or (d.get("friends") or {}).get(k) or {}
-    return str(p.get("name") or k)
+    return nice_name(p.get("name") or k)
 
 def rels_of(d, k):
     """[(relationship, other person's key, wording from k's side)] for one person."""
@@ -780,7 +784,7 @@ def birthdays(d):
             nxt = on(today.year)
             if nxt < today:
                 nxt = on(today.year + 1)
-            item = {"key": k, "name": p.get("name", k), "group": g, "date": nxt.isoformat(),
+            item = {"key": k, "name": nice_name(p.get("name", k)), "group": g, "date": nxt.isoformat(),
                     "days": (nxt - today).days}
             if y:
                 item["turning"] = nxt.year - y
@@ -1053,7 +1057,7 @@ def add_summaries(d, everyone, other, states=None):
     for k, q in everyone.items():
         raw = d["household"].get(k) or d["friends"].get(k) or {}
         about = (((d.get("profiles") or {}).get(k) or {}).get("data") or {}).get("about") or {}
-        q["name"] = raw.get("name") or q.get("name") or about.get("first_name") or str(k).replace("_", " ").title()
+        q["name"] = nice_name(raw.get("name") or q.get("name") or about.get("first_name") or str(k).replace("_", " ").title())
         calc = calc_for(d, k, raw, states) if raw else {}
         for f in ("next_birthday", "days_until_birthday"):
             if calc.get(f) is not None:
@@ -1229,7 +1233,7 @@ def build_profiles(d, states):
             summ = (ai.get(k) or {})
             attrs = {
                 "friendly_name": f"{p.get('name', k)} Profile", "icon": "mdi:account-details",
-                "name": p.get("name", k), "group": g, "person_entity": links.get("person") or "",
+                "name": nice_name(p.get("name", k)), "group": g, "person_entity": links.get("person") or "",
                 "now": now, "location": now.get("location", ""), "text": now.get("text", ""),
                 "age": calc.get("age"), "zodiac": calc.get("zodiac"),
                 "next_birthday": calc.get("next_birthday"), "days_until_birthday": calc.get("days_until_birthday"),
