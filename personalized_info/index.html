@@ -1552,7 +1552,7 @@ const RELTYPES = {
 };
 const personKeys = () => ['household', 'friends'].flatMap(g => Object.keys(D[g] || {}).filter(k => D[g][k] && typeof D[g][k] === 'object'));
 const personObj = k => (D.household || {})[k] || (D.friends || {})[k] || {};
-const personNm = k => personObj(k).name || k;
+const personNm = k => k.startsWith('~') ? k.slice(1) : (personObj(k).name || k);
 const relsOf = k => (D.relationships || []).filter(r => r.a === k || r.b === k);
 // the choices for the type list, worded from `me`'s side. "parent_child:rev" means me is the second person.
 function relOptions() {
@@ -1585,7 +1585,13 @@ function relRow(r, me) {   // me = the person whose page this is; null in the ev
 function relAdder(me) {
   const keys = personKeys();
   const pick = (id, skip, val) => { const s = h('select', {id}); s.append(h('option', {value: '', textContent: 'Choose a person…'}));
-    keys.filter(k => k !== skip).forEach(k => s.append(h('option', {value: k, textContent: personNm(k), selected: k === val}))); return s; };
+    keys.filter(k => k !== skip).forEach(k => s.append(h('option', {value: k, textContent: personNm(k), selected: k === val})));
+    s.append(h('option', {value: '__new', textContent: '+ Someone I have no profile for…'}));
+    s.onchange = () => { if (s.value !== '__new') return;
+      const n = (prompt('Their name?') || '').trim();
+      if (!n) { s.value = ''; return; }
+      const o = h('option', {value: '~' + n, textContent: n}); s.insertBefore(o, s.lastChild); s.value = '~' + n; };
+    return s; };
   const a = me ? null : pick('rel-a', ''), b = pick('rel-b', me || '');
   let type = 'dating'; const tsel = relSelect(type, v => { type = v; });
   const since = h('input', {type: 'date'}), note = h('input', {type: 'text', placeholder: 'Note (optional)'});
@@ -1596,6 +1602,7 @@ function relAdder(me) {
     h('div', {className: 'add'}, h('button', {className: 'pri', textContent: '+ Add link', onclick: () => {
       const x = me || a.value, y = b.value;
       if (!x || !y || x === y) { status('Pick two different people.', 'bad'); return; }
+      if (x.startsWith('~') && y.startsWith('~')) { status('At least one of them needs a profile here.', 'bad'); return; }
       const r = {a: x, b: y, type: type.replace(':rev', ''), since: since.value, note: note.value.trim()};
       setType(r, x, type);
       const sym = RELTYPES[r.type][0] === RELTYPES[r.type][1];
