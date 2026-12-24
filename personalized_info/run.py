@@ -391,6 +391,35 @@ def clock12(t):
     except Exception:
         return str(t or "")
 
+WORKTODAY_FILE = "/data/worktoday.json"   # who has the "works today" sensor switched on (the checkbox on their page)
+DAY_WORDS = [("monday", "mon"), ("tuesday", "tue"), ("wednesday", "wed"), ("thursday", "thu"), ("friday", "fri"), ("saturday", "sat"), ("sunday", "sun")]
+
+def worktoday_approved():
+    try:
+        v = json.load(open(WORKTODAY_FILE)).get("approved")
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except Exception:
+        return []
+
+def works_today(now, data, today):
+    """Does this person work today? Returns {state: True/False, shift, basis, reason} or None when nothing says either way.
+    Order: a day off wins, then today's shift from their Work Hours sensor, then the days listed in their profile."""
+    now = now or {}
+    if now.get("day_off"):
+        return {"state": False, "basis": "day off", "reason": now.get("day_off_reason") or ""}
+    if now.get("scheduled_today"):
+        return {"state": True, "basis": "Work Hours schedule", "shift": now["scheduled_today"]}
+    if now.get("work_schedule"):  # a schedule exists and today has no shift in it
+        return {"state": False, "basis": "Work Hours schedule", "reason": "no shift scheduled"}
+    days = (((data or {}).get("work") or {}).get("work_days") or [])
+    days = [str(x).strip().lower() for x in (days if isinstance(days, list) else str(days).split(","))]
+    days = [x for x in days if x]
+    if days:
+        full, short = DAY_WORDS[today.weekday()]
+        hit = any(x == full or x == short or x.startswith(short) and full.startswith(x[:3]) for x in days)
+        return {"state": hit, "basis": "work days in their profile", "reason": "" if hit else "not one of their work days"}
+    return None
+
 def live_status(d, p, states):
     """What a linked person is doing right now, from their linked entities. None when nothing is linked."""
     links = p.get("links") if isinstance(p, dict) else None
@@ -975,6 +1004,9 @@ def with_extras(d, group, states=None):
         now = live_status(d, p, states or {})
         if now:
             q["now"] = now
+        wt = works_today(now, ((d.get("profiles") or {}).get(k) or {}).get("data") or {}, datetime.date.today())
+        if wt:
+            q["works_today"] = wt
         pl = resolve_places(d, p, now)
         if pl:
             q["places"] = pl
@@ -1100,6 +1132,16 @@ def work_line(q):
         v = w.get(f)
         if f == "scheduled_today" and isinstance(v, dict):
             v = f"{v.get('start')} to {v.get('end')}"
+        if f == "next_payday" and v not in (None, ""):  # a bare date next to "0 h today" reads like today, so say how far away it is
+            try:
+                n = int(w.get("days_until_payday"))
+            except (TypeError, ValueError):
+                n = None
+            wd = w.get("payday_weekday") or ""
+            bits.append("payday is TODAY" if n == 0 else
+                        f"next payday is {wd} {v} ({'tomorrow' if n == 1 else f'in {n} days' if n is not None else 'not today'}), so they do not get paid today" if n is not None
+                        else f"next payday is {wd} {v}, which is not today")
+            continue
         if v not in (None, ""):
             bits.append(t.format(v))
     return "Work: " + ", ".join(bits) if bits else ""
@@ -1293,6 +1335,25 @@ def remove_profile_sensors():
         urllib.request.urlopen(urllib.request.Request(f"http://supervisor/core/api/states/{eid}", method="DELETE",
                                                       headers={"Authorization": f"Bearer {TOKEN}"}), timeout=10).read()
 
+def work_sensors(info):
+    """binary_sensor.<name>_works_today for each person whose checkbox is ticked: on when they work today."""
+    out = {}
+    ev = info.get("everyone") or {}
+    for k in worktoday_approved():
+        q = ev.get(k)
+        if not isinstance(q, dict):
+            continue
+        wt = q.get("works_today")
+        name = str(q.get("name") or k)
+        eid = f"binary_sensor.{slug(name) or k}_works_today"
+        attrs = {"friendly_name": f"{name} works today", "icon": "mdi:briefcase-check" if wt and wt["state"] else "mdi:briefcase-remove-outline",
+                 "person": name, "basis": (wt or {}).get("basis") or "nothing says either way (link a Work Hours sensor or fill in their work days)"}
+        for f in ("shift", "reason"):
+            if wt and wt.get(f):
+                attrs[f] = wt[f]
+        out[eid] = ("unknown" if wt is None else "on" if wt["state"] else "off", attrs)
+    return out
+
 def publish_all(only_changes=False):
     try:
         d = load()
@@ -1312,6 +1373,23 @@ def publish_all(only_changes=False):
             remove_profile_sensors()
         except Exception as e:
             print("Could not remove the person profile sensors:", e, flush=True)
+    ws = work_sensors(built["info"][1])
+    gone = [e for e in (last_sent.get("work_eids") or []) if e not in ws]
+    sig += json.dumps(ws, sort_keys=True, default=str) + json.dumps(gone)
+    if only_changes and last_sent.get("sig") == sig:
+        return
+    for eid in gone:  # switched off (or the person was deleted): take the entity away
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"http://supervisor/core/api/states/{eid}", method="DELETE",
+                                                          headers={"Authorization": f"Bearer {TOKEN}"}), timeout=10).read()
+        except Exception as e:
+            print("Could not remove", eid, e, flush=True)
+    for eid, (state, attrs) in ws.items():  # plain REST, like the profile sensors
+        try:
+            rest_post(eid, state, attrs)
+        except Exception as e:
+            print("Could not publish", eid, e, flush=True)
+    last_sent["work_eids"] = list(ws)
     for eid, (state, attrs) in profile_sensors.items():  # always plain REST: these have no unique id, like before
         try:
             rest_post(eid, state, attrs)
@@ -1731,6 +1809,19 @@ async def get_zone_suggest(r):
     name = (states.get(z) or {}).get("attributes", {}).get("friendly_name") if z else None
     return web.json_response({"ok": True, "zone": z, "name": name})
 
+async def get_worktoday(r):
+    return web.json_response({"approved": worktoday_approved()})
+
+async def post_worktoday(r):
+    b = await r.json()
+    key, on = str(b.get("key") or ""), bool(b.get("on"))
+    if not key or len(key) > 80:
+        return web.json_response({"ok": False, "error": "Which person?"}, status=400)
+    cur = [x for x in worktoday_approved() if x != key] + ([key] if on else [])
+    json.dump({"approved": cur}, open(WORKTODAY_FILE, "w"))
+    await asyncio.get_running_loop().run_in_executor(None, publish_all)
+    return web.json_response({"ok": True, "approved": cur})
+
 async def get_preview(r):
     """What the info sensor says about each person right now (for the page)."""
     loop = asyncio.get_running_loop()
@@ -1753,7 +1844,7 @@ async def get_preview(r):
     grp = (d.get("other") or {}).get("notable_people")
     notable_pics = {k: photo_ui(v.get("photo")) for k, v in grp.items() if isinstance(v, dict)} if isinstance(grp, dict) else {}
     return web.json_response({"status": attrs["status"], "birthdays": attrs["birthdays"], "places": attrs["places"],
-                              "covered": covered, "people": people, "place_pics": place_pics, "notable_pics": notable_pics,
+                              "covered": covered, "people": people, "work_approved": worktoday_approved(), "works_today": {k: {**v["works_today"], "entity_id": f"binary_sensor.{slug(str(v.get('name') or k)) or k}_works_today"} for k, v in (attrs.get("everyone") or {}).items() if isinstance(v, dict) and v.get("works_today")}, "place_pics": place_pics, "notable_pics": notable_pics,
                               "birthdays_text": attrs["birthdays_text"]})
 
 async def get_schema(r):
@@ -2667,6 +2758,8 @@ app.router.add_get("/api/entities", get_entities)
 app.router.add_get("/api/suggest", get_suggest)
 app.router.add_get("/api/birthday_scan", get_birthday_scan)
 app.router.add_get("/api/prefill_settings", get_prefill_settings)
+app.router.add_get("/api/worktoday", get_worktoday)
+app.router.add_post("/api/worktoday", post_worktoday)
 app.router.add_get("/api/prefill", get_prefill)
 app.router.add_get("/api/suggest_more", get_suggest_more)
 app.router.add_get("/api/house", get_house)
