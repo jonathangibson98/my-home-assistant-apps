@@ -47,7 +47,7 @@ SECTIONS = [
          F("employer", "Employer", group="Work & school"), F("job_title", "Job or occupation", legacy=["occupation", "job", "job_title", "works_as"]), F("work_address", "Work address"),
          F("work_phone", "Work phone"), F("boss", "Boss or supervisor"), F("coworkers", "Coworkers", "tags"),
          F("school", "School"), F("studying", "Grade or what they study"),
-         F("work_notes", "Work notes (shifts, pay day, uniform...)", "long"),
+         F("work_notes", "Work notes", "long", "shifts, pay day, uniform..."),
          F("wake_time", "Usually wakes up", "text", "for example 5:00 AM", legacy=["usual_wake_time", "wake_time"], ent=True, group="Daily routine"),
          F("bedtime", "Usually goes to bed", "text", "for example 10:30 PM", legacy=["usual_bedtime", "bedtime"], ent=True),
          F("transportation", "How they get around", "text", legacy="transportation", ent=True),

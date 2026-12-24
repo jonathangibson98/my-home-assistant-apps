@@ -1247,6 +1247,24 @@ function birthdayPanel() {
     }})), out);
   return box;
 }
+/* "Works today" sensor: a tick box per person. Ticked = Home Assistant gets binary_sensor.<name>_works_today (on when they work today). */
+function workTodayCard(k, p) {
+  const wt = (LIVE.works_today || {})[k], on = (LIVE.work_approved || []).includes(k);
+  const eid = wt ? wt.entity_id : 'binary_sensor.' + String(p.name || k).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_works_today';
+  const why = !wt ? 'Nothing says whether they work today yet. Link their Work Hours sensor under Linked entities, or fill in Work days in their Work section.'
+    : (wt.state ? 'Works today' + (wt.shift ? ': ' + wt.shift : '') : 'Not working today' + (wt.reason ? ' (' + wt.reason + ')' : '')) + '. Worked out from: ' + wt.basis + '.';
+  const box = h('input', {type: 'checkbox', checked: on, onchange: async e => {
+    box.disabled = true;
+    try { await fetch('api/worktoday', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: k, on: e.target.checked})}); } catch (x) {}
+    await loadLive();
+  }});
+  return card('wt' + k, h('span', {}, '💼 Works-today sensor', on ? h('span', {className: 'now', textContent: '  on'}) : null),
+    h('div', {},
+      h('label', {className: 'check'}, box, ' Make a sensor that says when ' + nice(p.name || k) + ' works today'),
+      h('div', {className: 'hint', textContent: on ? 'Home Assistant now has ' + eid + '. It is on when they work today and off when they do not.' : 'When ticked, Home Assistant gets ' + eid + '. It is on when they work today and off on days off.'}),
+      h('div', {className: 'hint', textContent: why})));
+}
+
 function linksCard(k, prof) {
   const body = h('div', {}, h('p', {className: 'note', textContent: 'Link a Home Assistant entity to a field. Its live value shows on the sensor and to your AI tasks, and the prefill button below can copy it into the field when it is empty. Entities for list rows (like a car or a date) are set on the row itself.'}));
   let any = 0, linked = 0;
@@ -1712,6 +1730,7 @@ function personPage() {
   f.append(card('rel' + k, '💞 Relationships (' + relsOf(k).length + ')', relBody(k)));
   const [lb, lc] = linksCard(k, prof);
   f.append(card('links' + k, h('span', {}, '🔗 Linked entities', lc ? h('span', {className: 'now', textContent: '  ' + lc + ' linked'}) : null), h('div', {}, lb, h('div', {className: 'sub', textContent: 'PREFILL'}), prefillPanel(g, k, p, prof))));
+  f.append(workTodayCard(k, p));
   f.append(card('fill' + k, '✨ AI: fill the sections and help', h('div', {}, aiFillCard(g, k, p), h('div', {className: 'sub', textContent: 'MORE AI HELP'}), aiBox(g, k, p))));
   const hidden = [...Object.keys(RESERVED), ...Object.keys(covered(k, p)), ...boundKeys(), 'name'];
   const extra = Object.keys(p).filter(x => !hidden.includes(x)).length;

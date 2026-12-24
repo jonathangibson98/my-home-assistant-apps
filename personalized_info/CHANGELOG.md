@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.0
+
+- **Works-today sensor.** On each person's page there is a new "Works-today sensor" card with a tick box. Tick it and Home Assistant gets `binary_sensor.<name>_works_today`: on when they work today, off when they don't (state "unknown" when nothing says either way). It is worked out from, in order: a day off, today's shift on their Work Hours sensor, then the Work days in their profile. The sensor also carries the shift, the reason and where the answer came from. Untick it and the entity is removed.
+- **Fix: announcements saying you get paid today.** The line the AI read was only "payday 2027-01-01" next to "0 h today", which it kept taking as today. It now says "next payday is Friday 2027-01-01 (in 8 days), so they do not get paid today", and "payday is TODAY" only on the real day. The "Work notes (shifts, pay day, uniform...)" field label also put the words "pay day" into every person's text, so the label is now just "Work notes" and the hint moved to the placeholder.
+
 ## 2.7.3
 
 - **Link entities for everyone is no longer only birthdays.** Pick any linkable field (weight, next checkup, wake, bed, leave and home times, how they get around, main vehicle) and link one entity per person in one list. "Guess from names" fills the empty ones from entities that have the person's name and a matching word. "Fill empty fields for everyone" saves, reads every linked entity and fills fields that are still empty.
