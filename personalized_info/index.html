@@ -1019,7 +1019,7 @@ function aiFillCard(g, k, p) {
   let result = null;
   const run = async (e, action) => {
     const btns = [...box.querySelectorAll('button.run')]; btns.forEach(b => b.disabled = true);
-    msg.textContent = action === 'rules' ? 'Reading what is saved about ' + (p.name || k) + '…' : 'The AI is reading everything saved about ' + (p.name || k) + '… (up to a minute)'; out.replaceChildren();
+    msg.textContent = action === 'rules' ? 'Reading what is saved about ' + nice(p.name || k) + '…' : 'The AI is reading everything saved about ' + nice(p.name || k) + '… (up to a minute)'; out.replaceChildren();
     const r = await ai({action, group: g, key: k});
     btns.forEach(b => b.disabled = false);
     if (!r.ok) { msg.textContent = r.error; return; }
@@ -1281,13 +1281,13 @@ function people() {
       const p = D[g][k];
       if (!p || typeof p !== 'object') continue;
       const st = LIVE.status[k] || {}, meta = (LIVE.people || {})[k] || {};
-      const av = avatar(personPic(k, p), p.name || k);
+      const av = avatar(personPic(k, p), nice(p.name || k));
       const pk = st.place_key && D.places[st.place_key];
       if (pk && placePic(st.place_key, pk)) av.append(h('img', {className: 'badge', src: placePic(st.place_key, pk), alt: pk.name || st.place_key, title: pk.name || st.place_key}));
       grid.append(h('div', {className: 'person', tabIndex: 0, role: 'button',
         onclick: () => { PERSON = {g, k}; draw(); window.scrollTo(0, 0); },
         onkeydown: e => { if (e.key === 'Enter') { PERSON = {g, k}; draw(); window.scrollTo(0, 0); } }},
-        av, h('div', {textContent: p.name || k}),
+        av, h('div', {textContent: nice(p.name || k)}),
         h('div', {className: 'note', textContent: st.text || ' '}),
         h('div', {className: 'bar'}, h('i', {style: 'width:' + (meta.complete || 0) + '%'})),
         h('div', {className: 'note', textContent: (meta.complete || 0) + '% filled in'})));
@@ -1552,7 +1552,8 @@ const RELTYPES = {
 };
 const personKeys = () => ['household', 'friends'].flatMap(g => Object.keys(D[g] || {}).filter(k => D[g][k] && typeof D[g][k] === 'object'));
 const personObj = k => (D.household || {})[k] || (D.friends || {})[k] || {};
-const personNm = k => k.startsWith('~') ? k.slice(1) : (personObj(k).name || k);
+const nice = t => String(t || '').replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());   // jon / JON -> Jon
+const personNm = k => k.startsWith('~') ? k.slice(1) : nice(personObj(k).name || k);
 const relsOf = k => (D.relationships || []).filter(r => r.a === k || r.b === k);
 // the choices for the type list, worded from `me`'s side. "parent_child:rev" means me is the second person.
 function relOptions() {
@@ -1628,8 +1629,8 @@ function personPage() {
   prof.data = prof.data || {}; prof.flags = prof.flags || {};
   const f = h('div'), now = (LIVE.status[k] || {}).text;
   f.append(h('div', {className: 'row'}, h('button', {className: 'ghost', textContent: '← Everyone', onclick: () => { PERSON = null; draw(); window.scrollTo(0, 0); }})),
-    h('div', {className: 'phead'}, avatar(personPic(k, p), p.name || k, 'big'),
-      h('div', {}, h('h1', {textContent: p.name || k}), h('div', {className: 'note', textContent: now || 'Nothing live yet. Link their Home Assistant entities below.'}),
+    h('div', {className: 'phead'}, avatar(personPic(k, p), nice(p.name || k), 'big'),
+      h('div', {}, h('h1', {textContent: nice(p.name || k)}), h('div', {className: 'note', textContent: now || 'Nothing live yet. Link their Home Assistant entities below.'}),
         h('div', {className: 'meta', textContent: 'sensor.person_profile_' + k}))),
     photoRow('person', k, p),
     h('label', {textContent: 'Display name'}), h('input', {type: 'text', value: p.name || '', placeholder: k, oninput: e => { p.name = e.target.value; touch(); }}),
@@ -1973,7 +1974,7 @@ function music() {
       return [h('label', {textContent: lbl}), ta];
     };
     const count = (m.artists || []).length;
-    const name = k === 'shared' ? 'Shared favorites' : (p.name || k);
+    const name = k === 'shared' ? 'Shared favorites' : nice(p.name || k);
     const del = D.music[k]
       ? h('div', {className: 'add'},
           h('button', {className: 'del', textContent: 'Delete music profile', onclick: () => {

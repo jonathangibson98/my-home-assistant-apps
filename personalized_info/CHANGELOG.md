@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.1
+
+- **Names always start with a capital.** jon, JON and Jon all show as Jon (mj shows as Mj) on the People page, in the sensors and for the AI. Your saved display name is not changed.
+
 ## 2.7.0
 
 - **Linked entities have their own card.** Every person gets one "Linked entities" card with all their entity links in one place (weight, checkup, wake and bed times, main vehicle and so on). The sections no longer show link boxes. A Prefill button in that card copies the entity values into fields that are still empty and never touches ones that have a value.
