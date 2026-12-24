@@ -1262,6 +1262,62 @@ function linksCard(k, prof) {
   });
   return [body, linked];
 }
+function applyPrefillRow(p, prof, x) {
+  const sec = SCHEMA.find(s => s.key === x.section), fd = sec && sec.fields.find(q => q.key === x.field);
+  if (!fd) return false;
+  if (x.row !== null && x.row !== undefined) {
+    const rows = ((prof.data[x.section] || {})[x.field]) || [];
+    if (!rows[x.row]) return false;
+    rows[x.row][x.sub] = x.value; return true;
+  }
+  if (fd.legacy) p[ownKey(fd, p)] = x.value; else (prof.data[x.section] = prof.data[x.section] || {})[x.field] = x.value;
+  return true;
+}
+const FIELD_WORDS = {weight: ['weight', 'scale'], next_checkup: ['checkup', 'doctor', 'appointment'], wake_time: ['wake', 'alarm'], bedtime: ['bed', 'sleep'],
+  leave_time: ['leave', 'depart'], home_time: ['arrive', 'home_time', 'gets_home'], transportation: ['transport', 'activity'], main_vehicle: ['car', 'vehicle', 'truck', 'tracker']};
+function sharedPanel() {
+  const box = h('div'), grid = h('div'), msg = h('div', {className: 'note'});
+  const fieldsAll = [];
+  SCHEMA.forEach(sec => sec.fields.filter(fd => fd.ent).forEach(fd => fieldsAll.push({sec, fd})));
+  const sel = h('select', {onchange: () => paint()}, ...fieldsAll.map((x, i) => h('option', {value: String(i), textContent: x.sec.icon + ' ' + (x.fd.hide ? 'Main vehicle' : x.fd.label)})));
+  const cur = () => fieldsAll[+sel.value];
+  const peopleKeys = () => [['household', 'Household'], ['friends', 'Friends']].flatMap(([g]) => Object.keys(D[g] || {}).filter(k => D[g][k] && typeof D[g][k] === 'object'));
+  const dataOf = (k, secKey) => { const pr = profOf(k); return (pr.data[secKey] = pr.data[secKey] || {}); };
+  function paint() {
+    const {sec, fd} = cur();
+    grid.replaceChildren(...peopleKeys().map(k => h('div', {}, h('label', {textContent: nice(personNm(k))}),
+      entInput(() => dataOf(k, sec.key)[fd.key + '__entity'], v => { const d = dataOf(k, sec.key); if (v) d[fd.key + '__entity'] = v; else delete d[fd.key + '__entity']; touch(); }))));
+  }
+  const suggest = () => {
+    const {sec, fd} = cur(), words = FIELD_WORDS[fd.key] || [fd.key.replace(/_/g, ' ')];
+    let n = 0;
+    peopleKeys().forEach(k => {
+      const d = dataOf(k, sec.key); if (d[fd.key + '__entity']) return;
+      const first = nice(personNm(k)).split(' ')[0].toLowerCase(); if (first.length < 2) return;
+      const hit = ENTS.find(e => { const t = (e.id + ' ' + e.name).toLowerCase().replace(/[_.]/g, ' '); return t.includes(first) && words.some(w => t.includes(w.replace(/_/g, ' '))); });
+      if (hit) { d[fd.key + '__entity'] = hit.id; n++; }
+    });
+    if (n) { touch(); paint(); }
+    msg.textContent = n ? n + ' guessed from names. Check them, then Save.' : 'No entity had both the person\'s name and a matching word.';
+  };
+  const fillAll = async e => {
+    e.target.disabled = true; msg.textContent = 'Saving, then reading every linked entity...';
+    try { await saveData(); } catch (x) { /* the status bar already says it */ }
+    let n = 0;
+    for (const k of peopleKeys()) {
+      const r = await getJSON('api/prefill?person=' + encodeURIComponent(k));
+      if (!r.ok) continue;
+      const g = D.household[k] ? 'household' : 'friends';
+      r.rows.forEach(x => { if (applyPrefillRow(D[g][k], profOf(k), x)) n++; });
+    }
+    e.target.disabled = false;
+    if (n) { touch(); status(n + ' empty field' + (n > 1 ? 's' : '') + ' filled in. Save to keep them.', 'ok'); draw(); } else msg.textContent = 'Nothing to fill. Every linked field already has a value.';
+  };
+  box.append(h('p', {className: 'note', textContent: 'Pick a field, then link one entity per person for it in one place. Guess by name looks for an entity with their name and a matching word. Names, links and values are only saved when you hit Save.'}),
+    sel, grid, h('div', {className: 'row'}, h('button', {textContent: 'Guess from names', onclick: suggest}), h('button', {className: 'pri', textContent: 'Fill empty fields for everyone', onclick: fillAll})), msg);
+  if (fieldsAll.length) paint();
+  return box;
+}
 function prefillPanel(g, k, p, prof) {
   const box = h('div'), out = h('div');
   const run = async () => {
@@ -1276,16 +1332,7 @@ function prefillPanel(g, k, p, prof) {
       return h('label', {className: 'item'}, cb, h('span', {textContent: ' ' + x.label + ' = ' + x.value + '  (' + x.entity + ')'}));
     }), h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Fill ticked', onclick: () => {
       let n = 0;
-      picks.forEach(f => {
-        const x = f(); if (!x) return;
-        const sec = SCHEMA.find(s => s.key === x.section), fd = sec && sec.fields.find(q => q.key === x.field);
-        if (!fd) return;
-        if (x.row !== null && x.row !== undefined) {
-          const rows = ((prof.data[x.section] || {})[x.field]) || [];
-          if (rows[x.row]) { rows[x.row][x.sub] = x.value; n++; }
-        } else if (fd.legacy) { p[ownKey(fd, p)] = x.value; n++; }
-        else { (prof.data[x.section] = prof.data[x.section] || {})[x.field] = x.value; n++; }
-      });
+      picks.forEach(f => { const x = f(); if (x && applyPrefillRow(p, prof, x)) n++; });
       if (n) { touch(); status(n + ' field' + (n > 1 ? 's' : '') + ' filled in', 'ok'); draw(); }
     }})));
   };
@@ -1327,7 +1374,7 @@ function people() {
         touch(); draw();
       }})));
   }
-  f.append(card('bdpre', '🔗 Link entities for everyone (birthdays)', birthdayPanel()));
+  f.append(card('bdpre', '🔗 Link entities for everyone', h('div', {}, h('div', {className: 'sub', textContent: 'BIRTHDAYS FROM A SENSOR OR CALENDAR'}), birthdayPanel(), h('div', {className: 'sub', textContent: 'ONE FIELD FOR EVERYONE'}), sharedPanel())));
   const ng = notableGroup();
   if (ng) {
     f.append(h('h2', {textContent: 'Notable people'}));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.3
+
+- **Link entities for everyone is no longer only birthdays.** Pick any linkable field (weight, next checkup, wake, bed, leave and home times, how they get around, main vehicle) and link one entity per person in one list. "Guess from names" fills the empty ones from entities that have the person's name and a matching word. "Fill empty fields for everyone" saves, reads every linked entity and fills fields that are still empty.
+
 ## 2.7.2
 
 - **Notable people have real fields.** Four cards instead of one text box: Basics (name, nickname, how you know them, who they go with, where they live, work or school), Dates (birthday and any other dates), Likes and gifts (interests, favorites, dislikes, gift ideas), and Notes. Everything already saved stays as it was. Their birthdays now join the birthday countdowns, and all the fields are in the sensor.
