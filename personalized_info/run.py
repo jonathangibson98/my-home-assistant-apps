@@ -616,6 +616,9 @@ PARTNER_TYPES = ("dating", "engaged", "married")
 FRIEND_TYPES = ("friends", "best_friends")
 PARTNER_FIELDS = ("girlfriend", "boyfriend", "partner", "spouse", "wife", "husband", "fiance", "fiancee")
 
+def _outsider(x):
+    return "~" + re.sub(r"\s+", " ", x[1:]).strip()[:60]
+
 def clean_rels(raw, keys):
     """The relationship list with only real people, known types, no self-links and no duplicates."""
     out, seen = [], set()
@@ -623,7 +626,10 @@ def clean_rels(raw, keys):
         if not isinstance(r, dict):
             continue
         a, b, t = str(r.get("a") or ""), str(r.get("b") or ""), str(r.get("type") or "")
-        if a == b or a not in keys or b not in keys or t not in REL_TYPES:
+        # someone you have no profile for is written "~Name"; at least one side must be a real person
+        a, b = [_outsider(x) if x.startswith("~") else x for x in (a, b)]
+        ok = lambda x: x in keys or (x.startswith("~") and len(x) > 1)
+        if a == b or not ok(a) or not ok(b) or (a.startswith("~") and b.startswith("~")) or t not in REL_TYPES:
             continue
         sig = (t,) + (tuple(sorted((a, b))) if REL_TYPES[t][0] == REL_TYPES[t][1] else (a, b))
         if sig in seen:
@@ -638,6 +644,8 @@ def person_keys(d):
     return {k for g in ("household", "friends") for k, p in (d.get(g) or {}).items() if isinstance(p, dict)}
 
 def person_name(d, k):
+    if str(k).startswith("~"):
+        return str(k)[1:]
     p = (d.get("household") or {}).get(k) or (d.get("friends") or {}).get(k) or {}
     return str(p.get("name") or k)
 
