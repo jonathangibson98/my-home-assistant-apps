@@ -1180,6 +1180,94 @@ function photoRow(kind, key, obj) {
     h('button', {textContent: obj.photo ? 'Change picture' : 'Add a picture', onclick: () => openPicSheet(kind, key, obj)}));
 }
 
+/* prefill from linked entities: birthdays from a birthday sensor or calendar, and empty fields from their linked entities */
+const getJSON = async u => { try { return await (await fetch(u)).json(); } catch (e) { return {ok: false, error: 'Could not reach the add-on.'}; } };
+function setBirthday(p, v) {
+  const key = BIRTHDAY_KEYS.find(b => b in p) || 'birthday';
+  p[key] = v;
+}
+function birthdayPanel() {
+  const box = h('div'), out = h('div');
+  let eid = '';
+  const inp = h('input', {type: 'text', placeholder: 'sensor.calendar_plus_birthdays or calendar.birthdays', oninput: e => { eid = e.target.value.trim().toLowerCase(); }});
+  inp.setAttribute('list', 'ents');
+  getJSON('api/prefill_settings').then(r => { if (r.birthday_entity) { eid = r.birthday_entity; inp.value = eid; } });
+  const show = rows => {
+    out.replaceChildren();
+    const picks = [];
+    rows.forEach(r => {
+      const doable = r.match && (r.action === 'fill' || r.action === 'differs');
+      const cb = h('input', {type: 'checkbox', checked: r.action === 'fill' && !!r.match, disabled: !doable});
+      picks.push(doable ? () => cb.checked && r : () => null);
+      const txt = r.match ? (r.action === 'fill' ? 'fills ' + r.value : r.action === 'same' ? 'already ' + r.current : 'has ' + r.current + ', sensor says ' + r.value + ' (tick to overwrite)')
+        : 'no one with this name here';
+      out.append(h('label', {className: 'item'}, cb, h('span', {textContent: ' ' + r.name + ' → ' + (r.match_name || '?') + ': ' + txt})));
+    });
+    if (!rows.length) out.append(h('div', {className: 'note', textContent: 'No birthdays found in that entity.'}));
+    const doIt = () => {
+      let n = 0;
+      picks.forEach(f => { const r = f(); if (r) { setBirthday(D[r.group][r.match], r.value); n++; } });
+      if (n) { touch(); status(n + ' birthday' + (n > 1 ? 's' : '') + ' filled in', 'ok'); draw(); } else status('Nothing ticked', 'warn');
+    };
+    if (picks.length) out.append(h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Fill ticked birthdays', onclick: doIt})));
+  };
+  box.append(h('p', {className: 'note', textContent: 'Pick a birthday sensor (like Calendar Plus) or a calendar. Names are matched to your people by name, key or nickname. Empty birthdays are ticked for you; ones that already have a date only change if you tick them.'}),
+    inp, h('div', {className: 'row'}, h('button', {textContent: 'Look up birthdays', onclick: async e => {
+      e.target.disabled = true; out.replaceChildren(h('div', {className: 'note', textContent: 'Reading...'}));
+      const r = await getJSON('api/birthday_scan?entity=' + encodeURIComponent(eid));
+      e.target.disabled = false;
+      if (!r.ok) { out.replaceChildren(h('div', {className: 'note', textContent: r.error || 'Failed'})); return; }
+      show(r.rows);
+    }})), out);
+  return box;
+}
+function linksCard(k, prof) {
+  const body = h('div', {}, h('p', {className: 'note', textContent: 'Link a Home Assistant entity to a field. Its live value shows on the sensor and to your AI tasks, and the prefill button below can copy it into the field when it is empty. Entities for list rows (like a car or a date) are set on the row itself.'}));
+  let any = 0, linked = 0;
+  SCHEMA.forEach(sec => {
+    const fs = sec.fields.filter(fd => fd.ent);
+    if (!fs.length) return;
+    const data = (prof.data[sec.key] = prof.data[sec.key] || {});
+    body.append(h('div', {className: 'sub', textContent: (sec.icon + ' ' + sec.title).toUpperCase()}));
+    fs.forEach(fd => {
+      any++; if (data[fd.key + '__entity']) linked++;
+      body.append(h('label', {textContent: fd.hide ? 'Main vehicle' : fd.label}), entInput(() => data[fd.key + '__entity'], v => { if (v) data[fd.key + '__entity'] = v; else delete data[fd.key + '__entity']; touch(); }));
+    });
+  });
+  return [body, linked];
+}
+function prefillPanel(g, k, p, prof) {
+  const box = h('div'), out = h('div');
+  const run = async () => {
+    out.replaceChildren(h('div', {className: 'note', textContent: 'Reading...'}));
+    const r = await getJSON('api/prefill?person=' + encodeURIComponent(k));
+    if (!r.ok) { out.replaceChildren(h('div', {className: 'note', textContent: r.error || 'Failed'})); return; }
+    if (!r.rows.length) { out.replaceChildren(h('div', {className: 'note', textContent: 'Nothing to fill. Link an entity to an empty field in the sections below and it shows up here.'})); return; }
+    const picks = [];
+    out.replaceChildren(...r.rows.map(x => {
+      const cb = h('input', {type: 'checkbox', checked: true});
+      picks.push(() => cb.checked && x);
+      return h('label', {className: 'item'}, cb, h('span', {textContent: ' ' + x.label + ' = ' + x.value + '  (' + x.entity + ')'}));
+    }), h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Fill ticked', onclick: () => {
+      let n = 0;
+      picks.forEach(f => {
+        const x = f(); if (!x) return;
+        const sec = SCHEMA.find(s => s.key === x.section), fd = sec && sec.fields.find(q => q.key === x.field);
+        if (!fd) return;
+        if (x.row !== null && x.row !== undefined) {
+          const rows = ((prof.data[x.section] || {})[x.field]) || [];
+          if (rows[x.row]) { rows[x.row][x.sub] = x.value; n++; }
+        } else if (fd.legacy) { p[ownKey(fd, p)] = x.value; n++; }
+        else { (prof.data[x.section] = prof.data[x.section] || {})[x.field] = x.value; n++; }
+      });
+      if (n) { touch(); status(n + ' field' + (n > 1 ? 's' : '') + ' filled in', 'ok'); draw(); }
+    }})));
+  };
+  box.append(h('p', {className: 'note', textContent: 'Fills empty fields from the entities you linked in the sections (weight, times, dates...). Nothing that already has a value is touched.'}),
+    h('div', {className: 'row'}, h('button', {textContent: 'Check linked entities', onclick: run})), out);
+  return box;
+}
+
 function people() {
   if (PERSON && PERSON.g === 'notable') return notablePage();
   if (PERSON) return personPage();
@@ -1213,6 +1301,7 @@ function people() {
         touch(); draw();
       }})));
   }
+  f.append(card('bdpre', '🔗 Link entities for everyone (birthdays)', birthdayPanel()));
   const ng = notableGroup();
   if (ng) {
     f.append(h('h2', {textContent: 'Notable people'}));
@@ -1392,12 +1481,11 @@ function sectionCard(sec, k, p, prof, tail, tailCount) {
     touch();
   };
   const setEnt = (fd, v) => { if (v) data[fd.key + '__entity'] = v; else delete data[fd.key + '__entity']; touch(); };
-  const n = sec.fields.filter(fd => !fd.hide && !emptyVal(get(fd))).length + sec.fields.filter(fd => fd.ent && data[fd.key + '__entity']).length;
+  const n = sec.fields.filter(fd => !fd.hide && !emptyVal(get(fd))).length;
   const body = h('div', {}, h('p', {className: 'note', textContent: sec.hint}),
     h('label', {className: 'pickrow'}, h('input', {type: 'checkbox', checked: !!flags.sensor, onchange: e => { flags.sensor = e.target.checked; touch(); }}),
       'Show on the sensors (and so to your AI tasks)'));
   if (sec.fields.some(fd => fd.legacy && !fd.hide)) body.append(h('div', {className: 'hint', textContent: 'Fields marked ↔ are your own fields. They are saved under the names you already use, so nothing that read them before changes.'}));
-  if (sec.fields.some(fd => fd.ent)) body.append(h('div', {className: 'hint', textContent: 'Under a field you can link a Home Assistant entity (optional). Its live value then shows on the sensor and to your AI tasks.'}));
   sec.fields.forEach(fd => {
     if (fd.group) body.append(h('div', {className: 'sub', textContent: fd.group.toUpperCase()}));
     if (fd.hide) {   // the main vehicle's old single field: offer to split it, and link an entity
@@ -1408,14 +1496,12 @@ function sectionCard(sec, k, p, prof, tail, tailCount) {
           data.main_year = yr; data.main_make = t.shift() || ''; data.main_model = t.join(' '); touch(); draw();
         }})));
       }
-      body.append(h('label', {textContent: 'Main vehicle: linked Home Assistant entity (optional)'}), widget({type: 'entity'}, () => data[fd.key + '__entity'], v => setEnt(fd, v)));
       return;
     }
     if (fd.key === 'birthday') { body.append(h('label', {textContent: 'Birthday ↔'}), birthdayWidget(fd, p)); return; }
     if (fd.key === 'lives_in') { body.append(h('label', {textContent: 'Home ↔'}), homeWidget(fd, k, p)); return; }
     body.append(h('label', {textContent: fd.label + (fd.legacy ? ' ↔' : '') + (fd.hint ? ' (' + fd.hint + ')' : '')}),
       widget(fd, () => get(fd), v => set(fd, v)));
-    if (fd.ent) body.append(h('div', {className: 'entlink'}, h('div', {className: 'hint', textContent: 'Linked entity for ' + fd.label.toLowerCase()}), widget({type: 'entity'}, () => data[fd.key + '__entity'], v => setEnt(fd, v))));
   });
   body.append(...roleInputs(p, sec.key));
   if (sec.key === 'about') body.append(findLinks(k, p));
@@ -1543,6 +1629,8 @@ function personPage() {
     h('div', {className: 'hint', textContent: 'How their name is written everywhere: on this page, in the sensors and for the AI. Leave it empty to use "' + k + '".'}),
     statsCard(k, p));
   f.append(card('rel' + k, '💞 Relationships (' + relsOf(k).length + ')', relBody(k)));
+  const [lb, lc] = linksCard(k, prof);
+  f.append(card('links' + k, h('span', {}, '🔗 Linked entities', lc ? h('span', {className: 'now', textContent: '  ' + lc + ' linked'}) : null), h('div', {}, lb, h('div', {className: 'sub', textContent: 'PREFILL'}), prefillPanel(g, k, p, prof))));
   f.append(card('fill' + k, '✨ AI: fill the sections and help', h('div', {}, aiFillCard(g, k, p), h('div', {className: 'sub', textContent: 'MORE AI HELP'}), aiBox(g, k, p))));
   const hidden = [...Object.keys(RESERVED), ...Object.keys(covered(k, p)), ...boundKeys(), 'name'];
   const extra = Object.keys(p).filter(x => !hidden.includes(x)).length;
@@ -2031,25 +2119,102 @@ async function saveNames() {
 }
 
 /* ---------- Other tab ---------- */
-function other() {
-  const f = h('div');
-  const keys = Object.keys(D.other);
-  if (!keys.length) {
-    f.append(h('p', {className: 'note', textContent: 'Nothing here. Sections that are not household, friends, or music show up in this tab.'}));
-    return f;
-  }
-  for (const k of keys) {
-    const o = D.other[k];
-    if (o && typeof o === 'object' && !Array.isArray(o)) {
-      f.append(card('o' + k, pretty(k), h('div', {}, fields(o), adder(o))));
-    } else {
-      const ta = h('textarea', {
-        value: JSON.stringify(o, null, 1),
-        oninput: () => { try { D.other[k] = JSON.parse(ta.value); touch(); } catch (e) {} }
+/* ---------- Other tab: your own sections (lists, fields, tables), plus recommended ones to add ---------- */
+const OTHER_HIDE = ['notable_people', 'places'];   // notable people are in the People tab, places in Places
+const RECOMMENDED = [
+  {key: 'house_info', title: 'House info', icon: '🏠', kind: 'fields', hint: 'Where things are and when things happen. Leave passwords out.',
+   fields: ['trash_day', 'recycling_day', 'wifi_network', 'router_location', 'breaker_box', 'water_shutoff', 'hvac_filter_size', 'paint_colors']},
+  {key: 'important_numbers', title: 'Important numbers', icon: '📞', kind: 'rows', hint: 'Plumber, electrician, landlord, vet, school...', cols: ['name', 'what', 'phone']},
+  {key: 'appliances', title: 'Appliances & warranties', icon: '🧺', kind: 'rows', hint: 'Model, when it was bought, when the warranty ends. Link a smart plug or the appliance itself.',
+   cols: ['item', 'brand_model', 'bought', 'warranty_until', 'entity']},
+  {key: 'emergency_info', title: 'Emergency info', icon: '🚨', kind: 'fields', hint: 'What everyone should know in a hurry.',
+   fields: ['meeting_spot', 'water_shutoff', 'gas_shutoff', 'fire_extinguisher', 'first_aid_kit', 'neighbor_to_call']},
+  {key: 'pet_care', title: 'Pet care', icon: '🐾', kind: 'fields', hint: 'For a sitter, or so the AI can answer "when does the dog eat?".',
+   fields: ['vet', 'vet_phone', 'food', 'feeding_times', 'medications', 'groomer']},
+  {key: 'chores', title: 'Chores', icon: '🧹', kind: 'rows', hint: 'Who does what, and how often.', cols: ['chore', 'who', 'how_often']},
+  {key: 'house_rules', title: 'House rules', icon: '📜', kind: 'list', hint: 'One per line.'},
+  {key: 'favorite_places', title: 'Places to eat & go', icon: '🍽️', kind: 'list', hint: 'Restaurants, parks, spots you love. One per line.'},
+  {key: 'meals_we_love', title: 'Meals we love', icon: '🍝', kind: 'list', hint: 'Go-to dinners and recipes. One per line.'},
+  {key: 'grocery_staples', title: 'Grocery staples', icon: '🛒', kind: 'list', hint: 'What you always buy. One per line.'},
+  {key: 'watchlist', title: 'Watchlist', icon: '🎬', kind: 'list', hint: 'Movies and shows to watch. One per line.'},
+  {key: 'bucket_list', title: 'Bucket list', icon: '🌅', kind: 'list', hint: 'One per line.'},
+  {key: 'trip_ideas', title: 'Trip ideas', icon: '✈️', kind: 'list', hint: 'Places you want to go. One per line.'},
+  {key: 'traditions', title: 'Traditions & holidays', icon: '🎄', kind: 'list', hint: 'What you always do. One per line.'},
+  {key: 'inside_jokes', title: 'Inside jokes & sayings', icon: '😂', kind: 'list', hint: 'One per line.'},
+  {key: 'shared_subscriptions', title: 'Shared subscriptions', icon: '🔁', kind: 'rows', hint: 'Streaming, music, memberships you share. Never put passwords here.',
+   cols: ['name', 'cost', 'renews', 'who_uses_it']},
+];
+const otherMake = t => t.kind === 'list' ? [] : t.kind === 'fields' ? Object.fromEntries(t.fields.map(f => [f, ''])) : [Object.fromEntries(t.cols.map(c => [c, '']))];
+const otherInfo = k => RECOMMENDED.find(t => t.key === k) || {};
+function rowsEditor(arr) {
+  const cols = [];
+  arr.forEach(r => Object.keys(r || {}).forEach(c => { if (!cols.includes(c)) cols.push(c); }));
+  if (!cols.length) cols.push('name', 'details');
+  const box = h('div'), list = h('div');
+  const draw2 = () => {
+    list.replaceChildren(...arr.map((row, i) => {
+      const it = h('div', {className: 'item'});
+      cols.forEach(c => {
+        it.append(h('label', {textContent: c === 'entity' ? 'Linked Home Assistant entity (optional)' : pretty(c)}),
+          c === 'entity' ? entInput(() => row[c], v => { row[c] = v; touch(); })
+            : h('input', {type: 'text', value: row[c] == null ? '' : String(row[c]), oninput: e => { row[c] = e.target.value; touch(); }}));
       });
-      f.append(card('o' + k, pretty(k), h('div', {}, ta)));
-    }
+      it.append(h('div', {className: 'add'}, h('button', {className: 'del', textContent: 'Remove', onclick: () => { arr.splice(i, 1); touch(); draw2(); }})));
+      return it;
+    }));
+  };
+  box.append(list, h('div', {className: 'add'}, h('button', {className: 'ghost', textContent: '+ Add', onclick: () => {
+    arr.push(Object.fromEntries(cols.map(c => [c, '']))); touch(); draw2();
+  }})));
+  draw2(); return box;
+}
+function otherCard(k) {
+  const o = D.other[k], info = otherInfo(k);
+  let body;
+  if (Array.isArray(o) && o.some(x => x && typeof x === 'object')) body = rowsEditor(o);
+  else if (Array.isArray(o)) {
+    const ta = h('textarea', {value: o.join('\n'), oninput: () => { D.other[k] = lines(ta); touch(); }});
+    body = h('div', {}, ta, h('div', {className: 'meta', textContent: 'One item per line'}));
+  } else if (o && typeof o === 'object') body = h('div', {}, fields(o), adder(o));
+  else {
+    const ta = h('textarea', {value: JSON.stringify(o, null, 1), oninput: () => { try { D.other[k] = JSON.parse(ta.value); touch(); } catch (e) {} }});
+    body = h('div', {}, ta);
   }
+  const tools = h('div', {className: 'add'},
+    h('button', {className: 'ghost', textContent: 'Rename', onclick: () => {
+      const n = prompt('New name for this section?', info.title || pretty(k)); const nk = n && slug(n);
+      if (!nk || nk === k) return;
+      if (nk in D.other || OTHER_HIDE.includes(nk)) { alert('There is already a section with that name.'); return; }
+      D.other = Object.fromEntries(Object.entries(D.other).map(([a, b]) => [a === k ? nk : a, b]));
+      touch(); draw();
+    }}),
+    h('button', {className: 'del', textContent: 'Delete section', onclick: () => {
+      if (confirm('Delete "' + (info.title || pretty(k)) + '" and everything in it?')) { delete D.other[k]; touch(); draw(); }
+    }}));
+  const filled = Array.isArray(o) ? o.filter(x => x && (typeof x !== 'object' || Object.values(x).some(v => v !== '' && v != null))).length
+    : o && typeof o === 'object' ? Object.values(o).filter(v => v !== '' && v != null && !(Array.isArray(v) && !v.length)).length : 1;
+  return card('o' + k, h('span', {}, (info.icon ? info.icon + ' ' : '') + (info.title || pretty(k)), filled ? h('span', {className: 'now', textContent: '  ' + filled + ' set'}) : null),
+    h('div', {}, info.hint ? h('p', {className: 'note', textContent: info.hint}) : null, body, tools));
+}
+function other() {
+  const f = h('div'), keys = Object.keys(D.other).filter(k => !OTHER_HIDE.includes(k));
+  const mine = (label, make) => h('button', {textContent: label, onclick: () => {
+    const n = prompt('Name for the new section?'); const key = n && slug(n);
+    if (!key) return;
+    if (key in D.other || OTHER_HIDE.includes(key)) { alert('There is already a section with that name.'); return; }
+    D.other[key] = make(); touch(); draw();
+  }});
+  const rec = RECOMMENDED.filter(t => !(t.key in D.other));
+  f.append(h('div', {className: 'panel'},
+    h('label', {textContent: 'Add a section'}),
+    h('p', {className: 'note', textContent: 'Your own sections for the house and the family. They go on the info sensor and into the text your AI tasks read. People and pets have their own pages in People.'}),
+    h('div', {className: 'chips'}, mine('+ List', () => []), mine('+ Fields', () => ({})), mine('+ Table', () => [{name: '', details: ''}])),
+    rec.length ? h('label', {textContent: 'Recommended'}) : null,
+    rec.length ? h('div', {className: 'chips'}, rec.map(t => h('button', {title: t.hint, textContent: t.icon + ' ' + t.title, onclick: () => {
+      D.other[t.key] = otherMake(t); touch(); draw();
+    }}))) : null));
+  if (!keys.length) f.append(h('p', {className: 'note', textContent: 'No sections yet. Pick a recommended one above, or make your own.'}));
+  for (const k of keys) f.append(otherCard(k));
   return f;
 }
 

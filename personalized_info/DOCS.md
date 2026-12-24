@@ -98,6 +98,14 @@ The info sensor's `everyone` attribute has one entry per person (household, frie
 
 Profile sections appear in a summary only when they are switched on for both the sensor and the AI. This filtering applies to `summary` and `everyone_text`, not to the other attributes.
 
+## Linked entities and prefill
+
+Each person has a **Linked entities** card with every entity link in one place. The **Check linked entities** button lists the empty fields those entities can fill and copies the ones you tick. For everyone at once, the **Link entities for everyone** card on the People page reads a birthday sensor or calendar and fills birthdays by matching names. Existing values are never overwritten unless you tick them.
+
+## Other tab
+
+Free-form sections for anything that is not about one person. Pick a recommended one or add a list, fields or table. They are in the `other_text` attribute of the info sensor.
+
 ## Birthdays
 
 Add **Birthday** to a person (2000-01-15, or 01-15 without the year). The info sensor gets `birthdays` (sorted by days until, with the age they're turning when the year is known), `birthdays_today` and `birthdays_text`. Use them in AI announcements, for example a Birthday Announce automation that runs when `birthdays_today` isn't empty.
