@@ -458,3 +458,18 @@ Names and birth years are saved in the add-on's own data folder. Calendar links 
 ### Backups
 
 Calendar Plus saves a backup by itself whenever something changes: which calendars are on, the people and dates you added, the kind of each calendar, where each shows up, and the events of your Local Calendars (the ones you made here). They go in `/config/calendar_plus_backups` and the newest 10 are kept (option `backup_keep`). The **Backups** section at the bottom of the page can make one now, download one, restore one, or restore from a file you uploaded. Restoring saves what you have first, so you can undo it, and it never overwrites events that are already in a Local Calendar (if events were put back, restart Home Assistant once). Links to iCloud and other servers are not included, Home Assistant's own backup covers those.
+
+# Daily Facts
+
+The third section at the top of Local Hub. **Birthdays & Deaths** makes two lists for today's date with your Home Assistant AI Task: notable people born today and notable people who died today (born or died 1900 or later). It uses the AI Task from this add-on's Configuration tab (`ai_task_entity`), or your default AI Task.
+
+1. Open **Daily Facts**, tap **Make them now**. It takes about a minute (two AI questions).
+2. Turn on **Make them automatically** to refresh them every 6, 12 or 24 hours and when the date changes.
+3. Under **Settings** you can type interests (people connected to them go first and get a star), read interests from a sensor's attributes (enter its entity id), list things to leave out, and choose how many of each (3 to 40).
+
+**Died today.** Everyone in the deaths list died on today's month and day. If someone notable died today, this very year, they get a 🕯️ **Died today** tag, their text starts with "🕯️ Died today:", and they go to the top. The AI can only know about recent deaths it has been told about, so check the news for anything important.
+
+**Wrong dates are dropped.** Every entry is checked against today's month and day and against the year, and anything that doesn't match is thrown away, so a list can come back shorter than you asked for. If a refresh fails, the last good list stays.
+
+**In Home Assistant.** After the first run you get `sensor.notable_birthdays` and `sensor.notable_deaths` (state = how many; the `birthdays` / `deaths` attribute is the list, each with `name`, `year`, `known_for`, `relevant`, `reason`, `display`, and for deaths `died_today`; `text` is a ready-to-show list of lines). To feed a file reader or another consumer, enter an MQTT topic under Settings; the lists are published there as `{"birthdays": [...]}` and `{"deaths": [...]}`, retained.
+

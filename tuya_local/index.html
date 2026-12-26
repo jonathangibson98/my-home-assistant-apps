@@ -31,6 +31,7 @@ main{padding:6px 10px 0;max-width:820px;margin:auto}
 h2{margin:20px 0 8px;font-size:17px;font-weight:600;color:var(--dim)}
 p.note{color:var(--dim);font-size:14px;margin:10px 0}
 .card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.card.today{border:1px solid #ef4444}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hd b{font-size:17px;word-break:break-word}
 .meta{font-size:13px;color:var(--dim);margin-top:4px;word-break:break-all}
@@ -737,9 +738,10 @@ const STATE = {online: 'Connected', error: 'Not connected', connecting: 'Connect
 
 const SECTIONS = {
   devices: {label: 'Local Devices', tabs: [['devices', 'Devices'], ['find', 'Find'], ['account', 'Account'], ['ci', 'Cloud Intelligence'], ['lights', 'Lights']]},
-  features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker'], ['calendar', 'Calendar Plus']]}};
+  features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker'], ['calendar', 'Calendar Plus']]},
+  daily: {label: 'Daily Facts', tabs: [['facts', 'Birthdays & Deaths']]}};
 const FEAT = ['party', 'sleep', 'calendar'];
-let section = 'devices'; const lastTab = {devices: 'devices', features: 'party'};
+let section = 'devices'; const lastTab = {devices: 'devices', features: 'party', daily: 'facts'};
 const sectionOf = t => Object.keys(SECTIONS).find(k => SECTIONS[k].tabs.some(x => x[0] === t));
 function renderNav() {
   $('#sec').replaceChildren(...Object.entries(SECTIONS).map(([k, sec]) => h('button', {className: k === section ? 'on' : '', textContent: sec.label, onclick: () => go(lastTab[k])})));
@@ -752,7 +754,7 @@ async function load() {
   if (!j.devices) return;
   S = j;
   const busy = document.querySelector('#main details[open]') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && !FEAT.includes(tab) && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
+  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && tab !== 'facts' && !FEAT.includes(tab) && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
 }
 
 // ---------- devices ----------
@@ -1194,12 +1196,74 @@ function featureView(key) {
   return v;
 }
 
+// ---------- daily facts: notable birthdays and deaths ----------
+let factsTimer = null;
+function factsView() {
+  const v = h('div'), live = h('div');
+  let last = '';
+  const opened = new Set();
+  const when = t => t ? new Date(t * 1000).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'}) : 'never';
+  const save = async (patch) => { const r = await api('facts/settings', patch); if (r.error) alert(r.error); last = ''; refresh(); return r; };
+  const person = (p) => h('div', {className: 'card' + (p.died_today ? ' today' : '')},
+    h('div', {className: 'hd'}, h('b', {textContent: p.name + ', ' + p.year}),
+      p.died_today ? h('span', {className: 'chip error', textContent: '🕯️ Died today'}) : (p.relevant ? h('span', {className: 'chip online', textContent: '★ Your interests'}) : null)),
+    h('div', {className: 'meta', textContent: p.known_for}),
+    p.relevant && p.reason ? h('div', {className: 'meta', textContent: p.reason}) : null);
+  async function refresh() {
+    const j = await api('facts');
+    if (tab !== 'facts' || !j.settings) return;
+    const sig = JSON.stringify(j);
+    if (sig === last) return;
+    const ae = document.activeElement;
+    if (live.contains(ae) && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && ae.type !== 'checkbox') return;
+    last = sig;
+    const s = j.settings, kids = [];
+    kids.push(h('div', {className: 'card'},
+      h('div', {className: 'hd'}, h('b', {textContent: 'Notable birthdays and deaths'}), h('span', {className: 'chip ' + (s.enabled ? 'online' : ''), textContent: s.enabled ? 'Automatic' : 'Manual'})),
+      h('div', {className: 'meta', textContent: 'Made with your Home Assistant AI Task. Last made: ' + when(j.ran) + (s.enabled && j.next ? ' · next: ' + when(j.next) : '')}),
+      j.error ? h('div', {className: 'err'}, h('span', {textContent: j.error})) : null,
+      h('div', {className: 'row'},
+        h('button', {className: 'pri', textContent: j.running ? 'Making them…' : 'Make them now', disabled: !!j.running, onclick: async (e) => {
+          e.target.disabled = true; e.target.textContent = 'Making them… (about a minute)';
+          const r = await api('facts/run', {}); if (r.error) alert(r.error); last = ''; refresh(); }}),
+        h('label', {className: 'meta'}, h('input', {type: 'checkbox', checked: s.enabled, onchange: (e) => save({enabled: e.target.checked})}), ' Make them automatically'))));
+    kids.push(h('h2', {textContent: 'Today\u2019s notable birthdays (' + j.birthdays.length + ')'}));
+    if (!j.birthdays.length) kids.push(h('p', {className: 'note', textContent: 'Nothing yet. Tap Make them now.'}));
+    for (const p of j.birthdays) kids.push(person(p));
+    kids.push(h('h2', {textContent: 'Today\u2019s notable deaths (' + j.deaths.length + ')'}));
+    if (!j.deaths.length) kids.push(h('p', {className: 'note', textContent: 'Nothing yet. Someone who died today gets a 🕯️ Died today tag and goes first.'}));
+    for (const p of j.deaths) kids.push(person(p));
+    const f = (key, label, ph, tall) => { const el = h(tall ? 'textarea' : 'input', {value: s[key] || '', placeholder: ph || '', rows: 3, maxLength: 1500, 'aria-label': label}); el.value = s[key] || ''; el.dataset.k = key;
+      return h('label', {className: 'meta', style: 'display:block;margin-top:10px'}, label, h('br'), el); };
+    const fields = [f('interests', 'Your interests (optional)', 'rap, metalcore, football…', true), f('interests_entity', 'Read interests from a sensor (optional)', 'sensor.my_interests'),
+      f('leave_out', 'Leave these out', 'topics you never want picked'), f('birthdays_topic', 'Also publish birthdays to this MQTT topic (optional)', 'my/topic/birthdays'),
+      f('deaths_topic', 'Also publish deaths to this MQTT topic (optional)', 'my/topic/deaths')];
+    const every = h('select', {'aria-label': 'How often'}, ...[6, 12, 24].map(n => h('option', {value: n, textContent: 'every ' + n + ' hours', selected: s.every_hours === n})));
+    const count = h('input', {type: 'number', min: 3, max: 40, value: s.count, style: 'width:80px', 'aria-label': 'How many'});
+    const det = h('details', {open: opened.has('s'), ontoggle: (e) => { e.target.open ? opened.add('s') : opened.delete('s'); }},
+      h('summary', {textContent: 'Settings'}),
+      h('div', {className: 'row', style: 'margin-top:10px'}, every, h('span', {className: 'meta', textContent: 'how many each:'}), count),
+      ...fields,
+      h('div', {className: 'row', style: 'margin-top:10px'}, h('button', {className: 'pri', textContent: 'Save settings', onclick: () => {
+        const body = {every_hours: +every.value, count: +count.value};
+        det.querySelectorAll('[data-k]').forEach(el => { body[el.dataset.k] = el.value; });
+        save(body); }})),
+      h('p', {className: 'note', textContent: 'In Home Assistant you get sensor.notable_birthdays and sensor.notable_deaths (the number is the state, the lists are attributes). The AI Task used is the one in this add-on\u2019s Configuration tab, or your default AI Task. A person who died today may be missing if the AI doesn\u2019t know yet.'}));
+    kids.push(h('div', {className: 'card'}, det));
+    live.replaceChildren(...kids);
+  }
+  v.append(live);
+  refresh(); clearInterval(factsTimer); factsTimer = setInterval(refresh, 3000);
+  return v;
+}
+
 function draw(force) {
   if (tab !== 'account') clearInterval(qrTimer);
   if (tab !== 'ci') clearInterval(ciTimer);
   if (tab !== 'lights') clearInterval(bleTimer);
+  if (tab !== 'facts') clearInterval(factsTimer);
   if (!FEAT.includes(tab)) clearInterval(featTimer);
-  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : FEAT.includes(tab) ? featureView(tab) : accountView();
+  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : FEAT.includes(tab) ? featureView(tab) : tab === 'facts' ? factsView() : accountView();
   $('#main').replaceChildren(view);
   renderNav();
 }

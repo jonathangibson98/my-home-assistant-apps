@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0
+
+- **New section: Daily Facts.** Makes today's **notable birthdays** and **notable deaths** with your Home Assistant AI Task (the same idea as a Fact Maker automation). Tap **Make them now** or turn on **Make them automatically** (every 6, 12 or 24 hours and when the date changes). Someone who died today, this very year, gets a 🕯️ **Died today** tag and goes first. Wrong dates are thrown out. Results show up as `sensor.notable_birthdays` and `sensor.notable_deaths`, and can also be published to an MQTT topic you choose (for file_reader). Optional interests (typed, or read from a sensor's attributes) put matching people first.
+
 ## 2.1.0
 
 - **Two sections now: Local Devices and Home Features.** Local Devices is everything above (Devices, Find, Account, Cloud Intelligence, Lights). **Home Features** holds **Party Lights**, **Sleep Tracker** and **Calendar Plus**, which now run inside Local Hub, so you install one add-on instead of three. They keep their own pages, shown inside Local Hub.
