@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+
+- **Pick which Party entities Home Assistant gets.** In Party Lights > Setup > Home Assistant entities every entity has a switch. Untick one and it is removed from Home Assistant; tick it again and it comes back. Includes the album-art sensor.
+- **Party page for a dashboard.** New option **Party dashboard port** (default 0 = off). Set it to a free port such as `8780`, restart Local Hub, and that port shows only the Party page: power, light mode and colors, with no settings, no other tabs and no sliders. Add it to a dashboard with a Webpage card (`type: iframe`, `url: http://YOUR-HA-ADDRESS:8780/`). Setup shows the exact card text. It only accepts the commands that page needs (start or end the party, pick a mode, pick colors); everything else is refused. It has no sign-in, so anyone on your home network can open it.
+
 ## 2.4.0
 
 - **Bluetooth strips stay connected.** Each strip now gets a background keeper that holds the link, notices when it drops and reconnects (waiting longer between tries while the strip can't be heard). Commands go out instantly because the link is already open. Turn **Stay connected** off in a strip's settings to go back to letting go after 5 minutes (so the phone app can use it).

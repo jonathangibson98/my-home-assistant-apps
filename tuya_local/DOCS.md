@@ -478,3 +478,17 @@ The third section at the top of Local Hub. **Birthdays & Deaths** makes two list
 
 **In Home Assistant.** After the first run you get `sensor.notable_birthdays` and `sensor.notable_deaths` (state = how many; the `birthdays` / `deaths` attribute is the list, each with `name`, `year`, `known_for`, `relevant`, `reason`, `display`, and for deaths `died_today`; `text` is a ready-to-show list of lines). To feed a file reader or another consumer, enter an MQTT topic under Settings; the lists are published there as `{"birthdays": [...]}` and `{"deaths": [...]}`, retained.
 
+
+
+## Party Lights: entities and the dashboard page
+
+- **Entities**: Party Lights > Setup > Home Assistant entities has a switch for each entity. Only ticked ones exist in Home Assistant.
+- **Party page for a dashboard**: set **Party dashboard port** in Local Hub's Configuration (for example `8780`) and restart. Then add a Webpage card to a dashboard:
+
+```yaml
+type: iframe
+url: http://YOUR-HA-ADDRESS:8780/
+aspect_ratio: 150%
+```
+
+  The page shows only the Party controls (no settings, no other tabs). It has no sign-in, so only turn it on for a network you trust. If your dashboard is opened over https, the browser may block an http page inside it; open the dashboard over http on your home network instead.

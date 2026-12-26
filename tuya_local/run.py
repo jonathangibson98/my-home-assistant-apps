@@ -820,6 +820,78 @@ class Feature(threading.Thread):
 features = {k: Feature(k, v) for k, v in FEATURES.items()}
 
 
+# ---------- Party page for a dashboard ----------
+# An optional second port that shows only the Party page: no settings, no other tabs. A dashboard's Webpage card can open it
+# (a card can't use the Home Assistant sign-in that the normal page needs). It only passes on the few commands that page uses.
+def display_port():
+    try:
+        with open(os.path.join(DATA_DIR, "options.json")) as f:
+            return int(json.load(f).get("party_display_port") or 0)
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
+DISPLAY_ACTIONS = {"party", "effect"}
+DISPLAY_SHOW = {"theme", "brightness", "speed"}
+
+
+def display_allowed(path, body):
+    """Is this command one the dashboard page may send?"""
+    if path == "api/action":
+        return isinstance(body, dict) and body.get("action") in DISPLAY_ACTIONS
+    if path == "api/settings":
+        return (isinstance(body, dict) and set(body) <= {"show"} and isinstance(body.get("show"), dict)
+                and set(body["show"]) <= DISPLAY_SHOW)
+    return False
+
+
+async def display_handler(r):
+    f = features.get("party")
+    if f is None or not f.ready():
+        return web.Response(status=503, text="Party Lights is starting. Try again in a few seconds.")
+    path, http = r.match_info.get("tail", ""), r.app["http"]
+    base = "http://127.0.0.1:%d/" % f.port
+    try:
+        if r.method == "GET" and path in ("", "index.html"):
+            async with http.get(base) as resp:
+                html = (await resp.read()).decode("utf-8", "replace")
+            html = html.replace("<head>", "<head><script>window.DISPLAY=1</script>", 1)
+            return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+        if r.method == "GET" and path == "api/state":
+            async with http.get(base + "api/state") as resp:
+                return web.Response(status=resp.status, body=await resp.read(), content_type="application/json")
+        if r.method == "POST":
+            try:
+                body = await r.json()
+            except ValueError:
+                body = None
+            if not display_allowed(path, body):
+                return web.json_response({"ok": False, "error": "Not available here."}, status=403)
+            async with http.post(base + path, json=body) as resp:
+                return web.Response(status=resp.status, body=await resp.read(), content_type="application/json")
+    except aiohttp.ClientError as e:
+        return web.Response(status=502, text="Party Lights did not answer: %s" % e)
+    if r.method == "GET" and path.startswith("api/"):
+        return web.json_response({})   # nothing else is shown here
+    raise web.HTTPNotFound()
+
+
+async def start_display():
+    port = display_port()
+    if not port or port == PORT or not FEATURE_START:
+        return
+    dapp = web.Application()
+    dapp.cleanup_ctx.append(feature_session)
+    dapp.router.add_route("*", "/{tail:.*}", display_handler)
+    runner = web.AppRunner(dapp, access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "0.0.0.0", port).start()
+        log("Party page for dashboards is on port %d (no settings, only the Party page)." % port)
+    except OSError as e:
+        log("Could not open port %d for the Party page: %s" % (port, e))
+
+
 async def get_features(r):
     return web.json_response({"features": [{"key": k, "name": f.spec["name"], "running": f.ready(), "error": f.error}
                                            for k, f in features.items()]})
@@ -1288,8 +1360,10 @@ async def start_bg(app):
     lights.start()
     if FEATURE_START:
         facts.start()
+        os.environ["PL_DISPLAY_PORT"] = str(display_port())
         for f in features.values():
             f.start()
+        asyncio.ensure_future(start_display())
     threading.Thread(target=hub.housekeeping, daemon=True).start()
 
 
