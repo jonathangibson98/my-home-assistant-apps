@@ -10,10 +10,12 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
 
+import aiohttp
 import paho.mqtt.client as mqtt
 import requests
 import tinytuya
@@ -727,6 +729,127 @@ async def post_ci_settings(r):
     return ci_reply("")
 
 
+# ---------- Home Features: Party Lights and Sleep Tracker ----------
+# They keep their own code and run as small internal apps (loopback only). This page shows them through /f/<key>/.
+HERE = os.path.dirname(os.path.abspath(__file__))
+FEATURE_START = not TEST or bool(os.environ.get("TUYA_TEST_FEATURES"))
+OPTION_DEFAULTS = {"ai_task_entity": "", "check_seconds": 30, "keep_days": 90, "backup_path": "/share/addon_backups/sleep_tracker",
+                   "backup_every": "daily", "backup_keep": 10}
+FEATURES = {
+    "party": {"name": "Party Lights", "dir": "party_lights", "cmd": ["app.py"], "data": "party",
+              "env": {"PL_HOST": "127.0.0.1", "DEV": "1"}, "port_var": "PL_PORT", "data_var": "DATA_DIR"},
+    "sleep": {"name": "Sleep Tracker", "dir": "sleep_tracker", "cmd": ["main.py"], "data": "sleep",
+              "env": {"ST_HOST": "127.0.0.1", "ADDON_BACKUP_DEV": "1"}, "port_var": "ST_PORT", "data_var": "ST_DATA_DIR"},
+}
+HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
+       "host", "content-length", "content-encoding"}
+
+
+def free_port():
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        return sk.getsockname()[1]
+
+
+class Feature(threading.Thread):
+    """Keeps one internal app running, and restarts it if it stops."""
+
+    def __init__(self, key, spec):
+        super().__init__(daemon=True, name="feature-" + key)
+        self.key, self.spec = key, spec
+        self.port, self.error, self.proc, self.started = None, "", None, 0
+
+    def data_dir(self):
+        d = os.path.join(DATA_DIR, self.spec["data"])
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def stage_options(self, d):
+        """The app reads options.json from its own data folder: give it this add-on's options plus defaults for the ones it needs."""
+        try:
+            with open(os.path.join(DATA_DIR, "options.json")) as f:
+                opts = json.load(f)
+        except (OSError, ValueError):
+            opts = {}
+        merged = dict(OPTION_DEFAULTS, **{k: v for k, v in opts.items() if v is not None})
+        with open(os.path.join(d, "options.json"), "w") as f:
+            json.dump(merged, f)
+
+    def run(self):
+        wait = 3
+        while True:
+            try:
+                d = self.data_dir()
+                self.stage_options(d)
+                port = free_port()
+                env = dict(os.environ, **self.spec["env"], **{self.spec["port_var"]: str(port), self.spec["data_var"]: d, "HUB_EMBEDDED": "1"})
+                self.started = time.time()
+                self.proc = subprocess.Popen([sys.executable, "-u"] + self.spec["cmd"], cwd=os.path.join(HERE, self.spec["dir"]), env=env,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")  # stdin is shared on purpose: hassio.addon_stdin reaches Party Lights
+                self.port, self.error = port, ""
+                log(self.spec["name"], "started on 127.0.0.1:%d" % port)
+                for line in self.proc.stdout:
+                    print("[%s] %s" % (self.key, line.rstrip()), flush=True)
+                code = self.proc.wait()
+                self.port = None
+                self.error = "%s stopped (exit %s). Restarting." % (self.spec["name"], code)
+                log(self.error)
+            except Exception as e:  # noqa: BLE001
+                self.port, self.error = None, "%s could not start: %s" % (self.spec["name"], e)
+                log(self.error)
+            wait = 3 if time.time() - self.started > 60 else min(wait * 2, 60)  # a crash loop slows down instead of spinning
+            time.sleep(wait)
+
+    def ready(self):
+        if self.port is None:
+            return False
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=0.5):
+                return True
+        except OSError:
+            return False
+
+
+features = {k: Feature(k, v) for k, v in FEATURES.items()}
+
+
+async def get_features(r):
+    return web.json_response({"features": [{"key": k, "name": f.spec["name"], "running": f.ready(), "error": f.error}
+                                           for k, f in features.items()]})
+
+
+async def feature_redirect(r):
+    raise web.HTTPFound("%s/" % r.match_info["key"])
+
+
+async def feature_proxy(r):
+    f = features.get(r.match_info["key"])
+    if f is None:
+        raise web.HTTPNotFound()
+    if not f.ready():
+        return web.Response(status=503, text=f.error or "%s is starting. Try again in a few seconds." % f.spec["name"])
+    tail = r.match_info.get("tail", "")
+    headers = {k: v for k, v in r.headers.items() if k.lower() not in HOP}
+    try:
+        async with r.app["http"].request(r.method, "http://127.0.0.1:%d/%s" % (f.port, tail), params=r.rel_url.query, headers=headers,
+                                         data=await r.read(), allow_redirects=False) as resp:
+            body = await resp.read()
+            out = {k: v for k, v in resp.headers.items() if k.lower() not in HOP}
+            loc = out.get("Location")
+            if loc:  # keep redirects inside this app's page
+                loc = re.sub(r"^https?://[^/]+", "", loc)
+                out["Location"] = ("../" * tail.count("/") + loc.lstrip("/")) if loc.startswith("/") else loc
+            return web.Response(status=resp.status, body=body, headers=out)
+    except aiohttp.ClientError as e:
+        return web.Response(status=502, text="%s did not answer: %s" % (f.spec["name"], e))
+
+
+async def feature_session(app):
+    app["http"] = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120), auto_decompress=True)
+    yield
+    await app["http"].close()
+
+
 # ---------- Bluetooth lights ----------
 lights = ble_lights.Lights(os.path.join(DATA_DIR, "ble_lights.json"), hub.publish, log, BASE)
 
@@ -756,7 +879,7 @@ async def post_ble_rename(r):
 
 async def post_ble_settings(r):
     b = await r.json()
-    return ble_reply(lights.settings(b.get("id"), b.get("dim"), b.get("speed")))
+    return ble_reply(lights.settings(b.get("id"), b.get("dim"), b.get("speed"), b.get("effects")))
 
 
 async def post_ble_delete(r):
@@ -1139,10 +1262,14 @@ async def start_bg(app):
     hub.start_all()
     plugs.start_all()
     lights.start()
+    if FEATURE_START:
+        for f in features.values():
+            f.start()
     threading.Thread(target=hub.housekeeping, daemon=True).start()
 
 
-app = web.Application(middlewares=[only_local], client_max_size=2 * 1024 * 1024)
+app = web.Application(middlewares=[only_local], client_max_size=64 * 1024 * 1024)  # Sleep Tracker restores upload a backup file
+app.cleanup_ctx.append(feature_session)
 app.router.add_get("/", index)
 app.router.add_get("/api/state", get_state)
 app.router.add_get("/api/ci", get_ci)
@@ -1154,6 +1281,9 @@ app.router.add_post("/api/ci/add", post_ci_add)
 app.router.add_post("/api/ci/connect", post_ci_connect)
 app.router.add_post("/api/ci/power", post_ci_power)
 app.router.add_post("/api/ci/settings", post_ci_settings)
+app.router.add_get("/api/features", get_features)
+app.router.add_route("*", "/f/{key}/{tail:.*}", feature_proxy)
+app.router.add_get("/f/{key}", feature_redirect)
 app.router.add_get("/api/ble", get_ble)
 app.router.add_post("/api/ble/scan", post_ble_scan)
 app.router.add_post("/api/ble/add", post_ble_add)

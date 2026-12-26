@@ -28,6 +28,8 @@ EFFECTS.update({"Fade: red and green": 0x92, "Fade: red and blue": 0x93, "Fade: 
 for _i, _c in enumerate(("red", "green", "blue", "yellow", "cyan", "magenta", "white")):
     EFFECTS["Blink: " + _c] = 0x96 + _i
 STATIC = "Static"
+# The effects shown in Home Assistant's dropdown unless you pick your own for a strip (all of them still work)
+DEFAULT_EFFECTS = ["Fade: all colors", "Fade: red, green, blue", "Jump: all colors", "Jump: red, green, blue", "Blink: all colors", "Blink: white"]
 
 
 # ---------- the bytes sent to the strip ----------
@@ -258,11 +260,22 @@ class Lights:
         self.publish_light(rec)
         return ""
 
-    def settings(self, lid, dim, speed):
+    def shown_effects(self, rec):
+        """What the dropdown offers: Static plus the effects picked for this strip (or the short default list)."""
+        chosen = [e for e in EFFECTS if e in (rec.get("effects") or [])] or [e for e in DEFAULT_EFFECTS if e in EFFECTS]
+        return [STATIC] + chosen
+
+    def settings(self, lid, dim, speed, effects=None):
         if dim not in DIM_MODES:
             return "Pick how to dim."
-        if not self.update(lid, dim=dim, speed=clamp(speed, 1, 31)):
+        kw = {"dim": dim, "speed": clamp(speed, 1, 31)}
+        if effects is not None:
+            kw["effects"] = [e for e in EFFECTS if e in (effects or [])]
+        rec = self.update(lid, **kw)
+        if not rec:
             return "That strip is not saved any more."
+        if effects is not None:
+            self.publish_light(rec)   # the dropdown in Home Assistant gets the new list
         return ""
 
     def delete(self, lid):
@@ -424,7 +437,7 @@ class Lights:
         self.publish(self.config_topic(rec), json.dumps({
             "name": name, "unique_id": f"tuya_local_{lid}_light", "default_entity_id": f"light.{M.slug(name)}",
             "schema": "json", "command_topic": f"{self.base}/{lid}/light/set", "state_topic": f"{self.base}/{lid}/light/state",
-            "brightness": True, "supported_color_modes": ["rgb"], "effect": True, "effect_list": [STATIC] + list(EFFECTS),
+            "brightness": True, "supported_color_modes": ["rgb"], "effect": True, "effect_list": self.shown_effects(rec),
             # always "online": a strip only connects when asked, and a greyed-out light could never be asked
             "availability": [{"topic": f"{self.base}/status"}, {"topic": f"{self.base}/{lid}/available"}], "availability_mode": "all",
             "device": {"identifiers": [f"tuya_local_{lid}"], "name": name, "manufacturer": "ELK-BLEDOM compatible",
@@ -436,7 +449,8 @@ class Lights:
         s = self.state_of(rec)
         self.publish(f"{self.base}/{rec['id']}/light/state", json.dumps({
             "state": "ON" if s.get("on") else "OFF", "brightness": s["brightness"], "color_mode": "rgb",
-            "color": {"r": s["rgb"][0], "g": s["rgb"][1], "b": s["rgb"][2]}, "effect": s.get("effect") or STATIC}))
+            "color": {"r": s["rgb"][0], "g": s["rgb"][1], "b": s["rgb"][2]},
+            "effect": s.get("effect") if s.get("effect") in self.shown_effects(rec) else STATIC}))
 
     def unpublish(self, rec):
         self.publish(self.config_topic(rec), "")
@@ -454,6 +468,7 @@ class Lights:
             out.append({"id": rec["id"], "address": rec["address"], "name": rec.get("name", ""), "model": rec.get("model", ""),
                         "dim": rec.get("dim", "color"), "speed": rec.get("speed", 16), "on": bool(s.get("on")),
                         "rgb": s["rgb"], "brightness": s["brightness"], "effect": s.get("effect") or STATIC,
+                        "shown": self.shown_effects(rec)[1:], "default_effects": [e for e in DEFAULT_EFFECTS if e in EFFECTS],
                         "state": s.get("state", "idle"), "error": s.get("error", "")})
         out.sort(key=lambda x: x["name"].lower())
         have = {x["address"] for x in self.load()}

@@ -17,6 +17,11 @@ ingress_port: 8765
 panel_icon: "mdi:lan-connect"
 panel_title: "Local Hub"
 
+# Party Lights and Sleep Tracker run inside this add-on (Home Features) and need these:
+homeassistant_api: true
+hassio_api: true
+stdin: true   # hassio.addon_stdin commands reach Party Lights
+
 # Lets the add-on talk to the host's Bluetooth (BlueZ) to control Bluetooth LED strips.
 host_dbus: true
 
@@ -24,9 +29,10 @@ host_dbus: true
 services:
   - mqtt:want
 
-# Read-only: lets "Import from LocalTuya" read LocalTuya's saved devices.
+# homeassistant_config is read-only (lets "Import from LocalTuya" read its saved devices); share is for Sleep Tracker backups.
 map:
   - homeassistant_config:ro
+  - share:rw
 
 options:
   mqtt_host: ""
@@ -34,9 +40,21 @@ options:
   mqtt_username: ""
   mqtt_password: ""
   wallpaper: ""
+  ai_task_entity: ""
+  check_seconds: 30
+  keep_days: 90
+  backup_path: "/share/addon_backups/sleep_tracker"
+  backup_every: "daily"
+  backup_keep: 10
 schema:
   mqtt_host: str?
   mqtt_port: port?
   mqtt_username: str?
   mqtt_password: password?
   wallpaper: str?
+  ai_task_entity: str?
+  check_seconds: int(10,300)?
+  keep_days: int(0,3650)?
+  backup_path: str?
+  backup_every: list(off|daily|weekly)?
+  backup_keep: int(1,100)?
