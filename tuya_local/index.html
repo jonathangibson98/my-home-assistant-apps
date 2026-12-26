@@ -737,7 +737,8 @@ const STATE = {online: 'Connected', error: 'Not connected', connecting: 'Connect
 
 const SECTIONS = {
   devices: {label: 'Local Devices', tabs: [['devices', 'Devices'], ['find', 'Find'], ['account', 'Account'], ['ci', 'Cloud Intelligence'], ['lights', 'Lights']]},
-  features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker']]}};
+  features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker'], ['calendar', 'Calendar Plus']]}};
+const FEAT = ['party', 'sleep', 'calendar'];
 let section = 'devices'; const lastTab = {devices: 'devices', features: 'party'};
 const sectionOf = t => Object.keys(SECTIONS).find(k => SECTIONS[k].tabs.some(x => x[0] === t));
 function renderNav() {
@@ -751,7 +752,7 @@ async function load() {
   if (!j.devices) return;
   S = j;
   const busy = document.querySelector('#main details[open]') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && tab !== 'party' && tab !== 'sleep' && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
+  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && !FEAT.includes(tab) && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
 }
 
 // ---------- devices ----------
@@ -1197,8 +1198,8 @@ function draw(force) {
   if (tab !== 'account') clearInterval(qrTimer);
   if (tab !== 'ci') clearInterval(ciTimer);
   if (tab !== 'lights') clearInterval(bleTimer);
-  if (tab !== 'party' && tab !== 'sleep') clearInterval(featTimer);
-  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : tab === 'party' || tab === 'sleep' ? featureView(tab) : accountView();
+  if (!FEAT.includes(tab)) clearInterval(featTimer);
+  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : FEAT.includes(tab) ? featureView(tab) : accountView();
   $('#main').replaceChildren(view);
   renderNav();
 }

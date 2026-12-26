@@ -263,7 +263,7 @@ class Backup:
             opts = json.loads(z.read("options.json"))
         except Exception:
             opts = None
-        if isinstance(opts, dict) and opts:
+        if isinstance(opts, dict) and opts and not os.environ.get("HUB_EMBEDDED"):  # inside Local Hub "self" is Local Hub: never replace its options with these
             ok, err = self.supervisor("POST", "/addons/self/options", {"options": opts})
             notes.append("Configuration tab settings restored." if ok else
                          "Configuration tab settings were not restored (%s). Set them by hand if they changed." % err)

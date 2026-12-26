@@ -29,9 +29,11 @@ host_dbus: true
 services:
   - mqtt:want
 
-# homeassistant_config is read-only (lets "Import from LocalTuya" read its saved devices); share is for Sleep Tracker backups.
+# homeassistant_config is writable: Calendar Plus installs its calendar integration and keeps backups there (it also lets "Import from LocalTuya" read its saved devices); share is for Sleep Tracker backups.
 map:
-  - homeassistant_config:ro
+  - type: homeassistant_config
+    read_only: false
+    path: /homeassistant
   - share:rw
 
 options:
@@ -46,6 +48,10 @@ options:
   backup_path: "/share/addon_backups/sleep_tracker"
   backup_every: "daily"
   backup_keep: 10
+  lookahead_days: 365
+  upcoming_count: 10
+  refresh_minutes: 5
+  combined_days: 30
 schema:
   mqtt_host: str?
   mqtt_port: port?
@@ -58,3 +64,7 @@ schema:
   backup_path: str?
   backup_every: list(off|daily|weekly)?
   backup_keep: int(1,100)?
+  lookahead_days: int(30,730)?
+  upcoming_count: int(1,50)?
+  refresh_minutes: int(1,60)?
+  combined_days: int(1,365)?

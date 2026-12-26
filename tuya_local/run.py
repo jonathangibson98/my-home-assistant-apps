@@ -734,12 +734,15 @@ async def post_ci_settings(r):
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEATURE_START = not TEST or bool(os.environ.get("TUYA_TEST_FEATURES"))
 OPTION_DEFAULTS = {"ai_task_entity": "", "check_seconds": 30, "keep_days": 90, "backup_path": "/share/addon_backups/sleep_tracker",
-                   "backup_every": "daily", "backup_keep": 10}
+                   "backup_every": "daily", "backup_keep": 10,
+                   "lookahead_days": 365, "upcoming_count": 10, "refresh_minutes": 5, "combined_days": 30}
 FEATURES = {
     "party": {"name": "Party Lights", "dir": "party_lights", "cmd": ["app.py"], "data": "party",
               "env": {"PL_HOST": "127.0.0.1", "DEV": "1"}, "port_var": "PL_PORT", "data_var": "DATA_DIR"},
     "sleep": {"name": "Sleep Tracker", "dir": "sleep_tracker", "cmd": ["main.py"], "data": "sleep",
               "env": {"ST_HOST": "127.0.0.1", "ADDON_BACKUP_DEV": "1"}, "port_var": "ST_PORT", "data_var": "ST_DATA_DIR"},
+    "calendar": {"name": "Calendar Plus", "dir": "calendar_plus", "cmd": ["server.py"], "data": "calendar",
+                 "env": {"CP_HOST": "127.0.0.1"}, "port_var": "CP_PORT", "data_var": "CP_DATA"},
 }
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "transfer-encoding", "upgrade",
        "host", "content-length", "content-encoding"}
