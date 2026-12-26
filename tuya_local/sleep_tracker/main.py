@@ -10,6 +10,7 @@ Results are published as MQTT entities, with buttons to mark someone asleep or a
 import json
 import os
 import re
+import shutil
 import threading
 import time
 from datetime import datetime, timedelta
@@ -41,6 +42,32 @@ SETTINGS = os.path.join(DATA_DIR, "settings.json")
 LIVE = os.path.join(DATA_DIR, "live.json")
 HISTORY = os.path.join(DATA_DIR, "history.json")
 MQTT_SLUGS = os.path.join(DATA_DIR, "mqtt_slugs.json")
+
+
+def import_old_backup():
+    """First start inside Local Hub: queue the newest backup of the separate Sleep Tracker add-on, if there is one."""
+    if not os.environ.get("HUB_EMBEDDED") or os.path.exists(SETTINGS) or os.path.exists(HISTORY):
+        return
+    try:
+        with open(os.path.join(DATA_DIR, "options.json")) as f:
+            raw = str(json.load(f).get("backup_path") or "").strip().rstrip("/")
+    except (OSError, ValueError):
+        raw = ""
+    raw = raw or "/share/addon_backups/sleep_tracker"
+    folder = os.path.dirname(raw) if raw.lower().endswith(".zip") else raw
+    stem = os.path.splitext(os.path.basename(raw))[0] if raw.lower().endswith(".zip") else "sleep_tracker_backup"
+    try:
+        zips = [os.path.join(folder, n) for n in os.listdir(folder)
+                if n.startswith(stem) and n.endswith(".zip") and "_pre-restore_" not in n]
+    except OSError:
+        return
+    if zips:
+        newest = max(zips, key=os.path.getmtime)
+        shutil.copyfile(newest, os.path.join(DATA_DIR, addon_backup.PENDING_NAME))
+        print("Importing your Sleep Tracker data from %s" % newest, flush=True)
+
+
+import_old_backup()
 # created before anything is read, so a queued restore is unpacked first
 BACKUP = addon_backup.Backup("sleep_tracker", "Sleep Tracker", VERSION, [("data", DATA_DIR, "replace", [])], data_dir=DATA_DIR)
 

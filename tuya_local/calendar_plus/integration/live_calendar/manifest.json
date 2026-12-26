@@ -1,0 +1,19 @@
+{
+  "domain": "live_calendar",
+  "name": "Live Calendar",
+  "codeowners": [
+    "@jonathangibson98"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "webhook"
+  ],
+  "documentation": "https://github.com/jonathangibson98/ha-live-calendar",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/jonathangibson98/ha-live-calendar/issues",
+  "requirements": [
+    "ical>=9.0.0"
+  ],
+  "version": "0.2.0"
+}

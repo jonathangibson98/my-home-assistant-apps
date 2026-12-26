@@ -33,3 +33,15 @@ configuration:
   backup_keep:
     name: Backups to keep
     description: The newest this many backups are kept in the folder, older ones are deleted.
+  lookahead_days:
+    name: Calendar Plus, days to look ahead
+    description: How far ahead events are loaded.
+  upcoming_count:
+    name: Calendar Plus, upcoming events to show
+    description: How many upcoming events each sensor lists.
+  refresh_minutes:
+    name: Calendar Plus, refresh every (minutes)
+    description: How often calendars are refreshed.
+  combined_days:
+    name: Calendar Plus, days in the All events sensor
+    description: How many days ahead the combined All events sensor covers.
