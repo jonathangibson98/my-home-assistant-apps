@@ -15,7 +15,10 @@ import tuya_model as M
 SERVICE = "0000fff0-0000-1000-8000-00805f9b34fb"
 WRITE = "0000fff3-0000-1000-8000-00805f9b34fb"
 NAMES = ("ELK-BLEDOM", "ELK-BLEDDM", "ELK-BLE", "LEDBLE", "MELK", "ELK-BULB", "ELK-LAMPL")
-IDLE_SECONDS = 300      # let go of the strip after this long, so the phone app can use it again
+IDLE_SECONDS = 300      # with "stay connected" off: let go of the strip after this long, so the phone app can use it again
+KEEP_EVERY = 20         # with "stay connected" on (the default): look every this many seconds and reconnect if the strip dropped us
+HEARD = ("Cannot hear the strip. The Bluetooth signal may be too weak (move the Home Assistant box or the strip closer, "
+         "or use a USB Bluetooth adapter on an extension cable), or it is off, or still connected to the phone app.")
 ATTEMPTS = 3
 ADDRESS_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 DIM_MODES = ("color", "strip")
@@ -117,12 +120,20 @@ class BleakBackend:
 
     async def open(self, address, on_lost):
         from bleak import BleakClient, BleakScanner
-        dev = await BleakScanner.find_device_by_address(address, timeout=12.0)
-        if dev is None:
-            raise LookupError("Cannot hear the strip. Is it powered, close to the Home Assistant box, and not connected to the phone app?")
-        client = BleakClient(dev, disconnected_callback=lambda _c: on_lost(), timeout=15.0)
-        await client.connect()
-        return Link(client)
+        last = None
+        for _ in range(3):   # a weak strip is missed now and then: look again before giving up
+            dev = await BleakScanner.find_device_by_address(address, timeout=10.0)
+            if dev is None:
+                last = LookupError(HEARD)
+                continue
+            client = BleakClient(dev, disconnected_callback=lambda _c: on_lost(), timeout=20.0)
+            try:
+                await client.connect()
+                return Link(client)
+            except Exception as e:  # noqa: BLE001
+                last = e
+                await asyncio.sleep(1.0)
+        raise last
 
 
 # ---------- the lights ----------
@@ -136,6 +147,7 @@ class Lights:
         self.links = {}     # light id -> Link
         self.locks = {}     # light id -> asyncio.Lock
         self.idle = {}      # light id -> timer handle
+        self.keepers = {}   # light id -> the task that keeps the strip connected
         self.scan_info = {"running": False, "ts": 0, "found": [], "error": ""}
         self.problem = ""
 
@@ -181,6 +193,8 @@ class Lights:
             return
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True, name="ble").start()
+        for rec in self.load():
+            self.ensure_keeper(rec["id"])
 
     def run(self, coro, wait=0):
         """Run a coroutine on the Bluetooth thread. With wait, returns its result (or raises) after up to that many seconds."""
@@ -248,6 +262,7 @@ class Lights:
         rec = self.get(lid)
         self.state_of(rec)
         self.publish_light(rec)
+        self.ensure_keeper(lid)
         return ""
 
     def rename(self, lid, name):
@@ -265,15 +280,21 @@ class Lights:
         chosen = [e for e in EFFECTS if e in (rec.get("effects") or [])] or [e for e in DEFAULT_EFFECTS if e in EFFECTS]
         return [STATIC] + chosen
 
-    def settings(self, lid, dim, speed, effects=None):
+    def settings(self, lid, dim, speed, effects=None, keep=None):
         if dim not in DIM_MODES:
             return "Pick how to dim."
         kw = {"dim": dim, "speed": clamp(speed, 1, 31)}
         if effects is not None:
             kw["effects"] = [e for e in EFFECTS if e in (effects or [])]
+        if keep is not None:
+            kw["keep"] = bool(keep)
         rec = self.update(lid, **kw)
         if not rec:
             return "That strip is not saved any more."
+        if keep is True:
+            self.ensure_keeper(lid)
+        elif keep is False and self.loop is not None:
+            self.run(self._drop(lid))   # let go now so the phone app can use it
         if effects is not None:
             self.publish_light(rec)   # the dropdown in Home Assistant gets the new list
         return ""
@@ -314,7 +335,48 @@ class Lights:
         if lid in self.live:
             self.live[lid]["state"] = "idle"
 
+    def ensure_keeper(self, lid):
+        if self.loop is not None and not self.problem:
+            self.run(self._start_keeper(lid))
+
+    async def _start_keeper(self, lid):
+        t = self.keepers.get(lid)
+        if t is None or t.done():
+            self.keepers[lid] = asyncio.ensure_future(self._keeper(lid))
+
+    async def _keeper(self, lid):
+        """Keeps one strip connected (unless "stay connected" is off for it), reconnecting after a drop and backing off while it can't be heard."""
+        delay, said = 1, ""
+        while True:
+            await asyncio.sleep(delay)
+            rec = self.get(lid)
+            if not rec:
+                return
+            link = self.links.get(lid)
+            if rec.get("keep", True) is False or (link is not None and link.is_connected):
+                delay = KEEP_EVERY
+                continue
+            lock = self.lock_of(lid)
+            if lock.locked():
+                delay = 3
+                continue
+            async with lock:
+                try:
+                    await self._link(rec)
+                    self.live.setdefault(lid, {}).update(state="connected", error="")
+                    delay, said = KEEP_EVERY, ""
+                except Exception as e:  # noqa: BLE001
+                    why = self.explain(e)
+                    self.live.setdefault(lid, {}).update(state="error", error=why)
+                    if why != said:
+                        self.log("Bluetooth strip", rec["name"], "can't connect:", why)
+                        said = why
+                    delay = min(max(delay * 2, KEEP_EVERY), 120)
+
     def _touch(self, lid):
+        rec = self.get(lid)
+        if rec is None or rec.get("keep", True) is not False:
+            return   # staying connected: no idle timer
         handle = self.idle.pop(lid, None)
         if handle:
             handle.cancel()
@@ -342,6 +404,7 @@ class Lights:
                 await asyncio.sleep(0.4)
         why = self.explain(last)
         self.live.setdefault(lid, {}).update(state="error", error=why)
+        self.log("Bluetooth strip", rec["name"], "not changed:", why)
         raise RuntimeError(why)
 
     @staticmethod
@@ -469,7 +532,7 @@ class Lights:
                         "dim": rec.get("dim", "color"), "speed": rec.get("speed", 16), "on": bool(s.get("on")),
                         "rgb": s["rgb"], "brightness": s["brightness"], "effect": s.get("effect") or STATIC,
                         "shown": self.shown_effects(rec)[1:], "default_effects": [e for e in DEFAULT_EFFECTS if e in EFFECTS],
-                        "state": s.get("state", "idle"), "error": s.get("error", "")})
+                        "state": s.get("state", "idle"), "error": s.get("error", ""), "keep": rec.get("keep", True) is not False})
         out.sort(key=lambda x: x["name"].lower())
         have = {x["address"] for x in self.load()}
         scan = dict(self.scan_info, found=[dict(f, added=f["address"] in have) for f in self.scan_info.get("found", [])])

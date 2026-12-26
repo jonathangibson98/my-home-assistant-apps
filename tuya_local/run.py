@@ -903,7 +903,7 @@ async def post_ble_rename(r):
 
 async def post_ble_settings(r):
     b = await r.json()
-    return ble_reply(lights.settings(b.get("id"), b.get("dim"), b.get("speed"), b.get("effects")))
+    return ble_reply(lights.settings(b.get("id"), b.get("dim"), b.get("speed"), b.get("effects"), b.get("keep")))
 
 
 async def post_ble_delete(r):

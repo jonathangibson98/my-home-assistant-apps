@@ -1188,6 +1188,7 @@ function lightsView() {
       const dim = h('select', {}, h('option', {value: 'color', textContent: 'Dim the color (works on every strip)', selected: l.dim === 'color'}),
         h('option', {value: 'strip', textContent: "Use the strip's own brightness", selected: l.dim === 'strip'}));
       const speed = h('input', {type: 'range', min: 1, max: 31, value: l.speed, style: 'flex:1;min-width:140px'});
+      const keep = h('input', {type: 'checkbox', checked: l.keep});
       const del = h('button', {className: 'sm', textContent: armed === l.id ? 'Tap again to delete' : 'Delete', onclick: (e) => {
         if (armed === l.id) { armed = null; act('ble/delete', {id: l.id}); return; }
         armed = l.id; e.target.textContent = 'Tap again to delete'; setTimeout(() => { if (armed === l.id) { armed = null; last = ''; refresh(); } }, 4000); }});
@@ -1204,13 +1205,14 @@ function lightsView() {
           const d = h('details', {open: opened.has(l.id)}, h('summary', {textContent: 'Settings'}),
           h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Dimming'}), dim),
           h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Effect speed (1 to 31)'}), speed),
+          h('label', {className: 'row', style: 'margin:8px 0'}, keep, h('span', {className: 'meta', textContent: 'Stay connected (turn off to let go after 5 minutes so the phone app can use it)'})),
           h('div', {className: 'meta', textContent: l.address + (l.model ? ' · ' + l.model : '')}),
           h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Effects in the Home Assistant dropdown (' + l.shown.length + ' of ' + (j.effects.length - 1) + ')'})),
           h('div', {style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px'}, ...j.effects.slice(1).map(ef => h('label', {className: 'meta', style: 'display:flex;gap:6px;align-items:center;margin:0'},
             h('input', {type: 'checkbox', checked: l.shown.includes(ef), onchange: () => saveEffects(l, d, () => [...d.querySelectorAll('input[data-ef]:checked')].map(i => i.dataset.ef), dim, speed), 'data-ef': ef}), ef))),
           h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Short list', onclick: () => saveEffects(l, d, () => l.default_effects, dim, speed)}),
             h('button', {className: 'sm', textContent: 'All effects', onclick: () => saveEffects(l, d, () => j.effects.slice(1), dim, speed)})),
-          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Save settings', onclick: () => act('ble/settings', {id: l.id, dim: dim.value, speed: +speed.value})}), del));
+          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Save settings', onclick: () => act('ble/settings', {id: l.id, dim: dim.value, speed: +speed.value, keep: keep.checked})}), del));
           d.addEventListener('toggle', () => d.open ? opened.add(l.id) : opened.delete(l.id));
           return d;
         })()));
