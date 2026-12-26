@@ -1310,10 +1310,22 @@ function drawSetup() {
       .map(([k, e, d]) => '<div class="opt"><div class="grow"><code>' + esc(e) + '</code><div class="tiny dim">' + esc(d) + '</div></div><label class="sw2"><input type="checkbox" data-ent="' + k + '"' +
         ((k === "art" ? st.art.enabled : want[k] !== false) ? " checked" : "") + "><span></span></label></div>").join("");
   }
-  const dp = S.display_port, url = "http://" + location.hostname + ":" + dp + "/";
-  $("#dispinfo").innerHTML = dp
-    ? 'A page with <b>only the Party controls</b> (no settings, no other tabs) is on. In a dashboard add a <b>Webpage</b> card with this address:<pre>type: iframe\nurl: ' + esc(url) + "\naspect_ratio: 150%</pre>Use your Home Assistant's address if that one doesn't open. Anyone on your home network can open it and change the light mode, so only turn it on for a network you trust."
-    : 'Off. To turn it on: open Local Hub, tap <b>Configuration</b>, find the <b>Network</b> section, type a free port such as <code>8780</code> in <b>Party page for dashboards</b>, save, and restart Local Hub. Then this card shows what to paste into a dashboard.';
+  const dp = S.display_port;
+  if (dp) {
+    const ip = HOST.ip || "homeassistant.local", card = "type: iframe\nurl: http://" + ip + ":" + dp + "/\naspect_ratio: 150%";
+    window.DCARD = card;
+    if ($("#dispinfo").dataset.k !== card) {
+      $("#dispinfo").dataset.k = card;
+      $("#dispinfo").innerHTML = 'A page with <b>only the Party controls</b> (no settings, no other tabs) is on. In a dashboard add a <b>Webpage</b> card:<pre id="dcard"></pre>' +
+        '<div class="row" style="gap:8px;margin-top:8px"><button class="small pri" id="dcopy">Copy</button><button class="small ghost" id="dsend">Send to AI Builder</button></div>' +
+        '<div class="tiny dim" style="margin-top:8px">' + (HOST.ip ? "" : "Couldn\'t find this box\'s address, so it says homeassistant.local: change it if that doesn\'t open. ") +
+        "Anyone on your home network can open it and change the light mode, so only turn it on for a network you trust.</div>";
+      $("#dcard").textContent = card;
+    }
+  } else {
+    $("#dispinfo").dataset.k = "";
+    $("#dispinfo").innerHTML = 'Off. To turn it on: open Local Hub, tap <b>Configuration</b>, find the <b>Network</b> section, type a free port such as <code>8780</code> in <b>Party page for dashboards</b>, save, and restart Local Hub. Then this card shows what to paste into a dashboard.';
+  }
   $("#stdin-ex").textContent = "action: hassio.addon_stdin\ndata:\n  addon: " + (S.slug || "e15fb2fe_party_lights") + "\n  input: disco";
   $("#log").innerHTML = (S.events || []).map(e => "<div>" + esc(new Date(e.t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})) + " · " + esc(e.text) + "</div>").join("") || "Nothing yet.";
 }
@@ -1342,6 +1354,27 @@ $$("nav button").forEach(b => b.onclick = () => {
   $$("main section").forEach(s => s.hidden = s.id !== "t-" + tab);
   window.scrollTo({top: 0});
 });
+let HOST = {ip: "", ai_builder: ""};
+fetch("api/host").then(r => r.json()).then(j => { HOST = j || HOST; $("#dispinfo").dataset.k = ""; if (S) draw(); }).catch(() => {});
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* the app's frame may block the clipboard */ }
+  const ta = document.createElement("textarea"); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0"; ta.value = t; document.body.append(ta); ta.focus(); ta.select();
+  try { ta.setSelectionRange(0, t.length); } catch (e) { /* ignore */ }
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* ignore */ }
+  ta.remove(); return ok;
+}
+$("#dispinfo").onclick = async e => {
+  if (e.target.closest("#dcopy")) { toast((await copyText(window.DCARD)) ? "Copied" : "Couldn't copy: press and hold the text to copy it"); return; }
+  if (!e.target.closest("#dsend")) return;
+  if (!HOST.ai_builder) { toast("Couldn't find the AI Builder add-on. Is it installed?"); return; }
+  try {
+    localStorage.setItem("aib_card_yaml", JSON.stringify({name: "Party controls", yaml: window.DCARD, t: Date.now()}));
+    localStorage.setItem("aib_tab", "cards"); localStorage.setItem("aib_last", JSON.stringify({build: "cards"}));
+  } catch (err) { toast("This page can't pass it on. Use Copy instead."); return; }
+  const path = "/hassio/ingress/" + HOST.ai_builder;
+  try { window.top.history.pushState(null, "", path); window.top.dispatchEvent(new CustomEvent("location-changed")); }
+  catch (err) { toast("Open AI Builder > Build > Cards. The card is waiting there."); }
+};
 $("#ents").onchange = e => {
   const c = e.target.closest("input[data-ent]");
   if (!c) return;

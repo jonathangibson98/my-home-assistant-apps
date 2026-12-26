@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.2
+
+- **Copy and Send to AI Builder buttons** under the dashboard card in Party Lights > Setup. Copy puts the card text on your clipboard. Send to AI Builder opens its Build > Cards tab with the card already in the editor (needs AI Builder 3.40.0 or newer).
+- **The card now shows your home-network address** (found from Home Assistant) instead of the Nabu Casa one, which can't reach that port. If the address can't be found it says `homeassistant.local`.
+
 ## 2.5.1
 
 - **The Party page port is now in the Network section** of Local Hub's Configuration (**Party page for dashboards**), not in the options list. Type a free port there to turn the page on, leave it empty to keep it off. An older "Party dashboard port" option you may have set keeps working until you use the Network box.
