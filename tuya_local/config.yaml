@@ -34,7 +34,8 @@ map:
   - type: homeassistant_config
     read_only: false
     path: /homeassistant
-  - share:rw
+  - type: share
+    read_only: false
 
 options:
   mqtt_host: ""
