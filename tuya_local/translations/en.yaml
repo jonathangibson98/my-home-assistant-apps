@@ -15,3 +15,21 @@ configuration:
     name: Wallpaper
     description: >-
       Background image for this add-on's web UI. Leave empty to use your Home Assistant theme's wallpaper, "none" for no wallpaper, or an image: put it in /config/www and enter its file name (pic.jpg) or /local/pic.jpg, or a full https:// link.
+  ai_task_entity:
+    name: AI Task entity (optional)
+    description: The Home Assistant AI Task used by Party Lights (AI hype MC, AI colors) and Sleep Tracker. Empty uses your default AI, then the first one.
+  check_seconds:
+    name: Check every (seconds)
+    description: How often everyone's signals are checked.
+  keep_days:
+    name: Keep sleep history for (days)
+    description: Older sleeps are deleted. 0 keeps everything.
+  backup_path:
+    name: Backup folder
+    description: Where backups are saved, inside /share, /media or /homeassistant. A folder keeps several dated backups. A path ending in .zip keeps one file that is replaced each time. Open Backups in the add-on page to back up, download or restore.
+  backup_every:
+    name: Automatic backups
+    description: How often a backup is made by itself (off, daily or weekly).
+  backup_keep:
+    name: Backups to keep
+    description: The newest this many backups are kept in the folder, older ones are deleted.

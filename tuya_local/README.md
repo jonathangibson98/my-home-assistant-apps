@@ -1,6 +1,6 @@
 # Local Hub
 
-Your local devices in one place. Finds your Tuya (Smart Life) devices on your network, tells you why one stopped connecting, and controls them directly over your network. Also controls Bluetooth LED strips. No cloud is needed after the first setup. It is a replacement for LocalTuya: every device shows up in Home Assistant as switches, lights, sensors, numbers and selects, created with MQTT discovery.
+Your local devices and home features in one place. Finds your Tuya (Smart Life) devices on your network, tells you why one stopped connecting, and controls them directly over your network. Also controls Bluetooth LED strips. No cloud is needed after the first setup. It is a replacement for LocalTuya: every device shows up in Home Assistant as switches, lights, sensors, numbers and selects, created with MQTT discovery.
 
 ## Features
 
@@ -11,5 +11,7 @@ Your local devices in one place. Finds your Tuya (Smart Life) devices on your ne
 - **Bluetooth lights**: finds and controls Bluetooth LED strips (ELK-BLEDOM, LEDBLE, MELK, the Lotus Lantern / LotusLamp X apps) as Home Assistant lights, with no extra integration.
 - **Import from LocalTuya**: brings in the devices, IP addresses, keys and entities saved in LocalTuya.
 - **Local control**: protocol 3.1 to 3.5 with automatic detection and automatic reconnects.
+
+- **Home Features** (second section): **Party Lights** (music-synced lights, modes and party games) and **Sleep Tracker** (who is asleep, with history) run inside Local Hub, so there is one add-on instead of three.
 
 Open **Local Hub** from the sidebar. See the Documentation tab for setup steps and what to do when a device will not connect.
