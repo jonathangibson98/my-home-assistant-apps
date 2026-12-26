@@ -103,6 +103,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .ents div:last-child{border:0}
 code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card2);padding:2px 6px;border-radius:6px;word-break:break-all}
 pre{font:12.5px ui-monospace,Menlo,monospace;background:var(--card2);padding:12px;border-radius:12px;overflow:auto;margin:8px 0 0}
+html.display nav,html.display .adv,html.display #customrow,html.display #teamrow{display:none!important}
+html.display main{padding-bottom:20px}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(18,16,32,.88);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
   border-top:1px solid rgba(255,255,255,.07);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
 nav .in{display:flex;max-width:560px;margin:0 auto}
@@ -810,6 +812,7 @@ window.__hbAddon = "party_lights";
 </script>
 <!-- /ha-theme -->
 
+<script>if (window.DISPLAY) document.documentElement.classList.add('display');</script>
 <header><div class="in">
   <div class="grow">
     <div class="title">🪩 Party Lights</div>
@@ -837,15 +840,15 @@ window.__hbAddon = "party_lights";
     <div class="hs" id="themes"></div>
     <div class="card" id="customrow" hidden style="margin-top:8px"><div class="l">My colors</div><div class="row" id="custom" style="flex-wrap:wrap"></div></div>
     <div class="card" id="teamrow" hidden style="margin-top:8px"><label class="l" for="teamsensor">Team colors from</label><select id="teamsensor"></select></div>
-    <h2>Adjust</h2>
-    <div class="card">
+    <h2 class="adv">Adjust</h2>
+    <div class="card adv">
       <div class="sl"><span>Brightness</span><input type="range" id="bright" min="5" max="100" step="5"><b id="brv"></b></div>
       <div class="sl"><span>Speed</span><input type="range" id="speed" min="1" max="10"><b id="spv"></b></div>
       <div class="sl" id="bpmrow"><span>Beat (BPM)</span><input type="range" id="bpm" min="60" max="180"><b id="bpmv"></b></div>
       <div class="sl" id="shufrow"><span>Shuffle every</span><input type="range" id="shuf" min="1" max="15"><b id="shufv"></b></div>
     </div>
-    <h2>✨ AI colors</h2>
-    <div class="card">
+    <h2 class="adv">✨ AI colors</h2>
+    <div class="card adv">
       <div class="small dim" style="margin-bottom:10px">Describe a vibe and your AI picks the colors.</div>
       <input id="vibe" placeholder="80s neon roller rink, beach bonfire…" enterkeyhint="go">
       <button class="pri" id="aitheme" style="width:100%;margin-top:10px">Make my colors</button>
@@ -953,7 +956,12 @@ window.__hbAddon = "party_lights";
       <div class="row" style="margin-top:10px"><button class="ghost grow" id="dd-short">Short list</button><button class="ghost grow" id="dd-all">All modes</button></div>
     </div>
     <h2>Home Assistant entities</h2>
-    <div class="card ents" id="ents"></div>
+    <div class="card">
+      <div class="small">Tick the ones you want Home Assistant to have. Unticked ones are removed from Home Assistant (and come back if you tick them again).</div>
+      <div id="ents" style="margin-top:8px"></div>
+    </div>
+    <h2>Show Party on a dashboard</h2>
+    <div class="card small" id="dispinfo"></div>
     <h2>From automations</h2>
     <div class="card small">Send a command with <code>hassio.addon_stdin</code>: <code>off</code>, a mode (<code>disco</code>, <code>rainbow wave</code>), <code>party on</code>, or <code>game trivia on</code>.
       <pre id="stdin-ex"></pre></div>
@@ -1292,11 +1300,20 @@ function drawSetup() {
   const he = st.mode_entity;
   $("#h-info").innerHTML = he ? '<span class="pill ok">✓ Linked</span> <code>' + esc(he) + "</code> follows the mode both ways." : "";
   $("#h-create").hidden = !!he;
-  $("#ents").innerHTML = (S.mqtt ? "" : '<div class="dim">MQTT isn\'t connected, so these aren\'t made. Install the Mosquitto broker add-on, or use the dropdown above.</div>') +
-    [["switch.party_mode", "Party on or off"], ["select.party_effect", "Light mode (Off ends the party)"], ["select.party_theme", "Colors"],
-     ["number.party_brightness", "Brightness"], ["number.party_speed", "Speed"], ["select.party_game", "Start a game (None stops them)"],
-     ["select.party_quick_hit", "Run a quick hit"], ["sensor.party_status", "What's happening now"], [st.art.entity_id || "sensor.music_art_brightness", "Album-art brightness and colors"]]
-      .map(([e, d]) => "<div><code>" + esc(e) + '</code><span class="dim">' + esc(d) + "</span></div>").join("");
+  if (!$("#ents").contains(document.activeElement)) {
+    const want = st.entities || {};
+    $("#ents").innerHTML = (S.mqtt ? "" : '<div class="small dim">MQTT isn\'t connected, so these aren\'t made. Install the Mosquitto broker add-on, or use the dropdown above.</div>') +
+      [["party_mode", "switch.party_mode", "Party on or off"], ["party_effect", "select.party_effect", "Light mode (Off ends the party)"], ["party_theme", "select.party_theme", "Colors"],
+       ["party_brightness", "number.party_brightness", "Brightness"], ["party_speed", "number.party_speed", "Speed"], ["party_game", "select.party_game", "Start a game (None stops them)"],
+       ["party_quick_hit", "select.party_quick_hit", "Run a quick hit"], ["party_status", "sensor.party_status", "What's happening now"],
+       ["art", st.art.entity_id || "sensor.music_art_brightness", "Album-art brightness and colors"]]
+      .map(([k, e, d]) => '<div class="opt"><div class="grow"><code>' + esc(e) + '</code><div class="tiny dim">' + esc(d) + '</div></div><label class="sw2"><input type="checkbox" data-ent="' + k + '"' +
+        ((k === "art" ? st.art.enabled : want[k] !== false) ? " checked" : "") + "><span></span></label></div>").join("");
+  }
+  const dp = S.display_port, url = "http://" + location.hostname + ":" + dp + "/";
+  $("#dispinfo").innerHTML = dp
+    ? 'A page with <b>only the Party controls</b> (no settings, no other tabs) is on. In a dashboard add a <b>Webpage</b> card with this address:<pre>type: iframe\nurl: ' + esc(url) + "\naspect_ratio: 150%</pre>Use your Home Assistant's address if that one doesn't open. Anyone on your home network can open it and change the light mode, so only turn it on for a network you trust."
+    : 'Off. To turn it on: open Local Hub, tap <b>Configuration</b>, set <b>Party dashboard port</b> to a free port such as <code>8780</code>, and restart Local Hub. Then this card shows what to paste into a dashboard.';
   $("#stdin-ex").textContent = "action: hassio.addon_stdin\ndata:\n  addon: " + (S.slug || "e15fb2fe_party_lights") + "\n  input: disco";
   $("#log").innerHTML = (S.events || []).map(e => "<div>" + esc(new Date(e.t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})) + " · " + esc(e.text) + "</div>").join("") || "Nothing yet.";
 }
@@ -1325,6 +1342,12 @@ $$("nav button").forEach(b => b.onclick = () => {
   $$("main section").forEach(s => s.hidden = s.id !== "t-" + tab);
   window.scrollTo({top: 0});
 });
+$("#ents").onchange = e => {
+  const c = e.target.closest("input[data-ent]");
+  if (!c) return;
+  const k = c.dataset.ent;
+  save(k === "art" ? {art: {enabled: c.checked}} : {entities: {[k]: c.checked}}).then(() => toast(c.checked ? "Made in Home Assistant" : "Removed from Home Assistant"));
+};
 $("#power").onclick = () => { buzz(); act("party", {on: !S.on}).then(() => toast(S.on ? "🎉 Party on!" : "Party over, lights put back")); };
 let rT;
 [["bright", "brv", v => ({show: {brightness: v}}), "%"], ["speed", "spv", v => ({show: {speed: v}}), ""], ["bpm", "bpmv", v => ({show: {bpm: v}}), ""], ["shuf", "shufv", v => ({shuffle_minutes: v}), " min"]]

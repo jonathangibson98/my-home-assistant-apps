@@ -1,5 +1,5 @@
 name: "Local Hub"
-version: "2.4.0"
+version: "2.5.0"
 slug: tuya_local
 image: "ghcr.io/jonathangibson98/{arch}-addon-tuya_local"
 description: "Your local devices in one place: find Tuya devices, fix connections that stopped working and control them locally (replaces LocalTuya), control Cloud Intelligence plugs, and control Bluetooth LED strips (ELK-BLEDOM, LEDBLE, MELK) with no extra integration."
@@ -53,6 +53,7 @@ options:
   upcoming_count: 10
   refresh_minutes: 5
   combined_days: 30
+  party_display_port: 0
 schema:
   mqtt_host: str?
   mqtt_port: port?
@@ -69,3 +70,4 @@ schema:
   upcoming_count: int(1,50)?
   refresh_minutes: int(1,60)?
   combined_days: int(1,365)?
+  party_display_port: int(0,65535)?

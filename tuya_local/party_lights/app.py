@@ -151,6 +151,8 @@ DEFAULTS = {
               "reset_after": False,  # put the lights back when the player stops (media_lights_sync's reset_lights_after)
               "quantization": "",    # "", FastOctree, MedianCut, MaxCoverage, libimagequant
               "condition_template": "", "verify_cert": True, "ha_url": ""},
+    "entities": {"party_mode": True, "party_effect": True, "party_theme": True, "party_brightness": True, "party_speed": True,
+                 "party_game": True, "party_quick_hit": True, "party_status": True},   # which Home Assistant entities get made (the art sensor has its own switch in "art")
     "art": {"enabled": True, "media_player": "", "entity_id": "sensor.music_art_brightness", "name": "Music Art Brightness"},
     "show": {"effect": "off", "theme": "party", "speed": 5, "brightness": 80, "custom": ["#ff2bd6", "#00e5ff", "#ffe600"],
              "bpm": 120, "team_sensor": ""},
@@ -1527,7 +1529,20 @@ class Party:
         self.mq = c
 
     def mqtt_connected(self):
+        c, base = self.mq, BASE
+        self.publish_entities()
+        c.subscribe(base + "/+/set")
+        c.subscribe(base + "/+/press")
+        c.publish(base + "/status", "online", retain=True)
+        self.publish_art_config()
+        self.publish()
+        self.publish_art()
+
+    def publish_entities(self):
+        """Make the entities that are ticked in Setup and take the others away from Home Assistant."""
         c, dev, base = self.mq, self.device(), BASE
+        if not c:
+            return
         self.effect_options = self.dropdown_labels()
         av = {"availability_topic": base + "/status", "device": dev}
         loops = [n for _i, n, k in GAMES.values() if k == "loop"]
@@ -1548,18 +1563,19 @@ class Party:
                 if kind == "number" and oid != "party_bpm":
                     continue
                 c.publish("homeassistant/%s/%s/%s/config" % (kind, base, oid), "", retain=True)
+        want = self.s.get("entities") or {}
         for kind, oid, cfg in ents:
-            c.publish("homeassistant/%s/%s/%s/config" % (kind, base, oid),
-                      json.dumps(dict(cfg, unique_id=base + "_" + oid, default_entity_id="%s.%s" % (kind, oid), **av)), retain=True)
-        c.subscribe(base + "/+/set")
-        c.subscribe(base + "/+/press")
-        c.publish(base + "/status", "online", retain=True)
-        self.publish_art_config()
-        self.publish()
-        self.publish_art()
+            topic = "homeassistant/%s/%s/%s/config" % (kind, base, oid)
+            if want.get(oid, True):
+                c.publish(topic, json.dumps(dict(cfg, unique_id=base + "_" + oid, default_entity_id="%s.%s" % (kind, oid), **av)), retain=True)
+            else:
+                c.publish(topic, "", retain=True)   # an empty config removes the entity from Home Assistant
 
     def publish_art_config(self):
-        if not self.mq or not self.s["art"]["enabled"]:
+        if not self.mq:
+            return
+        if not self.s["art"]["enabled"]:
+            self.mq.publish("homeassistant/sensor/%s/art/config" % BASE, "", retain=True)
             return
         a = self.s["art"]
         eid = a.get("entity_id") or "sensor.music_art_brightness"
@@ -1669,6 +1685,10 @@ class Party:
         save_settings(self.s)
         if "art" in patch:
             self.publish_art_config()
+            self.publish_art()
+        if "entities" in patch:
+            self.publish_entities()
+            self.publish()
         if "mode_entity" in patch or "dropdown_modes" in patch:
             await self.ensure_helper_options()
             self.sync_helper()
@@ -1681,7 +1701,7 @@ class Party:
         self.publish()
 
     def view(self):
-        return {"on": self.on, "sports": bool(self.s.get("sports_active")), "settings": self.s, "dropdown": self.dropdown_keys(), "dropdown_default": DROPDOWN_DEFAULT, "effects": EFFECTS, "effect_icons": EFFECT_ICONS, "themes": THEME_NAMES,
+        return {"on": self.on, "sports": bool(self.s.get("sports_active")), "settings": self.s, "display_port": int(os.environ.get("PL_DISPLAY_PORT") or 0), "dropdown": self.dropdown_keys(), "dropdown_default": DROPDOWN_DEFAULT, "effects": EFFECTS, "effect_icons": EFFECT_ICONS, "themes": THEME_NAMES,
                 "games": {k: {"icon": v[0], "name": v[1], "kind": v[2]} for k, v in GAMES.items()},
                 "palettes": {k: self.palette(k) for k in THEME_NAMES}, "art": self.art, "extras": self.extra_info,
                 "running": sorted(self.extras), "events": self.events[:15], "ha_ok": ha.ok, "mqtt": bool(self.mq and self.mq.is_connected()),
