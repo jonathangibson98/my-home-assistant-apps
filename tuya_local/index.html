@@ -32,6 +32,9 @@ h2{margin:20px 0 8px;font-size:17px;font-weight:600;color:var(--dim)}
 p.note{color:var(--dim);font-size:14px;margin:10px 0}
 .card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
 .card.today{border:1px solid #ef4444}
+.seg{display:flex;gap:8px;margin-bottom:12px}.seg button{flex:1;padding:8px 4px}
+.grp{margin-bottom:10px}.grp>summary{font-weight:600;padding:10px 4px}
+.dev{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px}.dev .grow{flex:1;min-width:140px}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hd b{font-size:17px;word-break:break-word}
 .meta{font-size:13px;color:var(--dim);margin-top:4px;word-break:break-all}
@@ -736,8 +739,21 @@ async function api(path, body) {
 let tab = 'devices', S = {devices: [], scan: {}, signed_in: false, mqtt: true}, polling = null, diag = {}, msg = {};
 const STATE = {online: 'Connected', error: 'Not connected', connecting: 'Connecting…', waiting: 'Needs setup', offline: 'Offline', disabled: 'Turned off', starting: 'Starting…'};
 
+// Every kind of device is one entry here: its tab, the rows it adds to "All devices", and its own page.
+// To add a new kind later (say Zigbee or Matter), add one entry and write its view; nothing else needs touching.
+let BLE = {lights: []}, tuyaSub = 'list';
+const TYPES = [
+  {key: 'tuya', label: 'Tuya', view: tuyaView,
+    rows: () => S.devices.map(d => ({name: d.name, state: d.state, label: STATE[d.state] || d.state, meta: [d.ip, d.product_name || d.category].filter(Boolean).join(' · ')}))},
+  {key: 'ci', label: 'Cloud Intelligence', view: ciView,
+    rows: () => (S.ci || []).map(p => ({name: p.name || p.deviceName || 'Plug', state: p.state, label: (STATE[p.state] || p.state) + (p.state === 'online' ? (p.on ? ' · On' : ' · Off') : ''), meta: p.ip || '',
+      acts: [['On', () => api('ci/power', {id: p.id, on: true})], ['Off', () => api('ci/power', {id: p.id, on: false})]]}))},
+  {key: 'lights', label: 'Bluetooth', view: lightsView,
+    rows: () => (BLE.lights || []).map(l => ({name: l.name, state: l.error ? 'error' : 'online', label: l.error ? 'Not reachable' : (l.on ? 'On' : 'Off'), meta: l.address,
+      acts: [['On', () => api('ble/control', {id: l.id, set: {state: 'ON'}})], ['Off', () => api('ble/control', {id: l.id, set: {state: 'OFF'}})]]}))}];
+
 const SECTIONS = {
-  devices: {label: 'Local Devices', tabs: [['devices', 'Devices'], ['find', 'Find'], ['account', 'Account'], ['ci', 'Cloud Intelligence'], ['lights', 'Lights']]},
+  devices: {label: 'Local Devices', tabs: [['devices', 'All devices'], ...TYPES.map(t => [t.key, t.label])]},
   features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker'], ['calendar', 'Calendar Plus']]},
   daily: {label: 'Daily Facts', tabs: [['facts', 'Birthdays & Deaths']]}};
 const FEAT = ['party', 'sleep', 'calendar'];
@@ -747,14 +763,16 @@ function renderNav() {
   $('#sec').replaceChildren(...Object.entries(SECTIONS).map(([k, sec]) => h('button', {className: k === section ? 'on' : '', textContent: sec.label, onclick: () => go(lastTab[k])})));
   $('#tabs').replaceChildren(...SECTIONS[section].tabs.map(([t, label]) => h('button', {className: t === tab ? 'on' : '', 'data-t': t, textContent: label, onclick: () => go(t)})));
 }
-function go(t) { tab = t; section = sectionOf(t) || section; lastTab[section] = t; renderNav(); draw(true); }
+function go(t) { if (t === 'find' || t === 'account' || t === 'list') { tuyaSub = t; t = 'tuya'; } tab = t; section = sectionOf(t) || section; lastTab[section] = t; renderNav(); draw(true); }
 
 async function load() {
   const j = await api('state');
   if (!j.devices) return;
   S = j;
+  try { const b = await api('ble'); if (b && b.lights) BLE = b; } catch (e) { /* Bluetooth page keeps working on its own */ }
   const busy = document.querySelector('#main details[open]') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && tab !== 'facts' && !FEAT.includes(tab) && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
+  const acct = tab === 'tuya' && tuyaSub === 'account';
+  if (tab === 'tuya' && tuyaSub === 'list' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && tab !== 'facts' && !FEAT.includes(tab) && !(acct && $('#user_code') && document.activeElement === $('#user_code'))) draw();
 }
 
 // ---------- devices ----------
@@ -895,22 +913,52 @@ function ciCard(p) {
       h('button', {className: 'sm', textContent: 'Off', onclick: () => act('ci/power', {id: p.id, on: false})}),
       h('button', {className: 'sm', textContent: 'Settings', onclick: () => go('ci')})));
 }
-function devicesView() {
-  const v = h('div');
-  if (!S.mqtt) v.append(h('div', {className: 'banner', textContent: 'The MQTT broker is not connected, so Home Assistant entities cannot be created yet. Start the Mosquitto broker add-on and restart this one.'}));
-  const ci = S.ci || [];
-  if (!S.devices.length && !ci.length) {
-    v.append(h('div', {className: 'card'}, h('b', {textContent: 'No devices yet'}),
+function banner() { return S.mqtt ? null : h('div', {className: 'banner', textContent: 'The MQTT broker is not connected, so Home Assistant entities cannot be created yet. Start the Mosquitto broker add-on and restart this one.'}); }
+function tuyaListView() {
+  const v = h('div'); if (!S.mqtt) v.append(banner());
+  if (!S.devices.length) {
+    v.append(h('div', {className: 'card'}, h('b', {textContent: 'No Tuya devices yet'}),
       h('p', {className: 'note', textContent: 'Fastest way: bring in the devices you already set up in LocalTuya, then sign in to Tuya to refresh their keys.'}),
       h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Go to Account', onclick: () => go('account')}), h('button', {textContent: 'Find devices on the network', onclick: () => go('find')}))));
-  } else if (S.devices.length) {
-    if (ci.length) v.append(h('h2', {textContent: 'Tuya devices'}));
+  } else {
     v.append(h('p', {className: 'note', textContent: 'Each device talks to Home Assistant directly over your network. Tap a status for details, or Check connection to find out what is wrong.'}));
     S.devices.forEach(d => v.append(deviceCard(d)));
   }
-  if (ci.length) {
-    v.append(h('h2', {textContent: 'Cloud Intelligence plugs'}));
-    ci.forEach(p => v.append(ciCard(p)));
+  return v;
+}
+function tuyaView() {
+  const v = h('div');
+  v.append(h('div', {className: 'seg'}, ...[['list', 'Devices'], ['find', 'Find'], ['account', 'Account']].map(([k, l]) => h('button', {className: k === tuyaSub ? 'on' : '', textContent: l, onclick: () => go(k)}))));
+  v.append(tuyaSub === 'find' ? findView() : tuyaSub === 'account' ? accountView() : tuyaListView());
+  return v;
+}
+// ---------- all devices: one tidy list of everything, grouped by type ----------
+const folded = new Set();
+function devRow(r) {
+  return h('div', {className: 'dev'},
+    h('div', {className: 'grow'}, h('b', {textContent: r.name}), r.meta ? h('div', {className: 'meta', textContent: r.meta}) : null),
+    h('span', {className: 'chip ' + r.state, textContent: r.label}),
+    ...(r.acts || []).map(([l, f]) => h('button', {className: 'sm', textContent: l, onclick: async (e) => { e.target.textContent = '…'; try { await f(); } catch (x) { /* shown by the next refresh */ } setTimeout(load, 800); }})));
+}
+function allDevicesView() {
+  const v = h('div'); if (!S.mqtt) v.append(banner());
+  const groups = TYPES.map(t => ({t, rows: t.rows()})), all = groups.flatMap(g => g.rows);
+  const ok = all.filter(r => r.state === 'online').length, bad = all.length - ok;
+  if (!all.length) {
+    v.append(h('div', {className: 'card'}, h('b', {textContent: 'No devices yet'}),
+      h('p', {className: 'note', textContent: 'Pick a type to add your first device.'}),
+      h('div', {className: 'row'}, ...TYPES.map(t => h('button', {textContent: t.label, onclick: () => go(t.key)})))));
+    return v;
+  }
+  v.append(h('div', {className: 'card'}, h('div', {className: 'hd'}, h('b', {textContent: all.length + ' device' + (all.length === 1 ? '' : 's')}),
+    h('span', {className: 'chip ' + (bad ? 'error' : 'online'), textContent: ok + ' connected' + (bad ? ' · ' + bad + ' need attention' : '')}))));
+  for (const {t, rows} of groups) {
+    if (!rows.length) continue;
+    const good = rows.filter(r => r.state === 'online').length;
+    v.append(h('details', {className: 'grp', open: !folded.has(t.key), ontoggle: (e) => { e.target.open ? folded.delete(t.key) : folded.add(t.key); }},
+      h('summary', {textContent: t.label + ' (' + good + '/' + rows.length + ' connected)'}),
+      ...rows.map(devRow),
+      h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Manage ' + t.label, onclick: () => go(t.key)}))));
   }
   return v;
 }
@@ -918,14 +966,14 @@ function devicesView() {
 // ---------- find ----------
 function addForm(f, box) {
   const name = h('input', {type: 'text', value: f ? (f.name || '') : '', placeholder: 'Name, for example Lamp'});
-  const key = h('input', {type: 'text', placeholder: 'Local key (or sign in on the Account tab)', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false'});
+  const key = h('input', {type: 'text', placeholder: 'Local key (or sign in on Tuya, then Account)', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false'});
   const idf = f ? null : h('input', {type: 'text', placeholder: 'Device ID', autocapitalize: 'none'});
   const ip = f ? null : h('input', {type: 'text', placeholder: 'IP address (optional)', inputmode: 'decimal'});
   const err = h('div', {className: 'meta bad'});
   return h('div', {}, name, idf, ip, key, err, h('div', {className: 'row'}, h('button', {className: 'pri', textContent: 'Add device', onclick: async () => {
     const r = await api('device', {id: f ? f.id : idf.value, name: name.value, ip: f ? f.ip : ip.value, key: key.value, version: f ? f.version : 'auto'});
     if (!r.ok) { err.textContent = r.error; return; }
-    go('devices'); load();
+    go('list'); load();
   }})));
 }
 function findView() {
@@ -1258,12 +1306,13 @@ function factsView() {
 }
 
 function draw(force) {
-  if (tab !== 'account') clearInterval(qrTimer);
+  if (!(tab === 'tuya' && tuyaSub === 'account')) clearInterval(qrTimer);
   if (tab !== 'ci') clearInterval(ciTimer);
   if (tab !== 'lights') clearInterval(bleTimer);
   if (tab !== 'facts') clearInterval(factsTimer);
   if (!FEAT.includes(tab)) clearInterval(featTimer);
-  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : FEAT.includes(tab) ? featureView(tab) : tab === 'facts' ? factsView() : accountView();
+  const ty = TYPES.find(t => t.key === tab);
+  const view = ty ? ty.view() : FEAT.includes(tab) ? featureView(tab) : tab === 'facts' ? factsView() : allDevicesView();
   $('#main').replaceChildren(view);
   renderNav();
 }
