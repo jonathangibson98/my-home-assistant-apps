@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- **Local Devices is tidier.** Four tabs: **All devices** (everything connected in one list, grouped by type, with On/Off for plugs and Bluetooth strips and a "needs attention" count), **Tuya** (Devices, Find and Account all inside it), **Cloud Intelligence** and **Bluetooth**. Cloud Intelligence plugs are no longer mixed into the Tuya list. Each kind of device is one entry in a list in the page, so a new kind later gets its own tab and its own group in All devices without crowding the others.
+
 ## 2.2.0
 
 - **New section: Daily Facts.** Makes today's **notable birthdays** and **notable deaths** with your Home Assistant AI Task (the same idea as a Fact Maker automation). Tap **Make them now** or turn on **Make them automatically** (every 6, 12 or 24 hours and when the date changes). Someone who died today, this very year, gets a 🕯️ **Died today** tag and goes first. Wrong dates are thrown out. Results show up as `sensor.notable_birthdays` and `sensor.notable_deaths`, and can also be published to an MQTT topic you choose (for file_reader). Optional interests (typed, or read from a sensor's attributes) put matching people first.

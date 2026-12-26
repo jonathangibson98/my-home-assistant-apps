@@ -86,7 +86,7 @@ def explain(err):
     if code in ("914", "904", "900") or "key or version" in low or "unexpected payload" in low or "decrypt" in low or "json" in low:
         return ("Connected, but the reply could not be read",
                 "Wrong local key or protocol version. If you re-paired the device in the Tuya app its key changed: "
-                "open the Account tab and tap Get my devices to fetch the new key.")
+                "open Tuya, then Account and tap Get my devices to fetch the new key.")
     if "reset" in low or "104" in low or "refused" in low or "unable to connect" in low or code == "901":
         return ("The device refuses the connection",
                 "A Tuya device only allows one local connection at a time. Close the Tuya Smart / Smart Life app on your "
@@ -404,7 +404,7 @@ class Worker(threading.Thread):
             self.hub.set_info(self.did, "waiting", "No IP address yet", "Run Find devices, or type the IP address in the device settings.")
             raise LookupError("no ip")
         if not dev.get("key"):
-            self.hub.set_info(self.did, "waiting", "No local key yet", "Open the Account tab and sign in, then tap Get my devices (or type the key in the device settings).")
+            self.hub.set_info(self.did, "waiting", "No local key yet", "Open Tuya, then Account and sign in, then tap Get my devices (or type the key in the device settings).")
             raise LookupError("no key")
         self.hub.set_info(self.did, "connecting")
         state, detail = tcp_check(ip)
@@ -524,7 +524,7 @@ def diagnose(did):
             verdict = explain({"Error": state + " " + detail} if state in ("reset", "refused") else {"Err": "905"})[1]
             return {"ok": False, "steps": steps, "verdict": verdict}
         if not dev.get("key"):
-            return {"ok": False, "steps": steps, "verdict": "There is no local key for this device yet. Use the Account tab to fetch it."}
+            return {"ok": False, "steps": steps, "verdict": "There is no local key for this device yet. Use Tuya, then Account to fetch it."}
         order = ([seen["version"]] if seen and seen.get("version") in VERSIONS else []) + VERSIONS
         tried = []
         for v in order:

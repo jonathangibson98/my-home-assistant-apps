@@ -6,12 +6,16 @@
 - Home Assistant and your Tuya devices on the same network. This add-on runs on the **host network** so it can hear the devices' UDP announcements.
 - For the QR login: the Smart Life or Tuya Smart app on your phone.
 
+## Where things are
+
+**Local Devices** has four tabs. **All devices** lists everything that is connected, grouped by type, with On/Off where it makes sense. **Tuya** has everything for Tuya devices (Devices, Find and Account inside it). **Cloud Intelligence** and **Bluetooth** have their own pages. A new kind of device later gets its own tab and its own group in All devices.
+
 ## Setup in five minutes
 
-1. **Account tab, Import from LocalTuya** (only if you used LocalTuya). Nothing is changed in LocalTuya. Then switch LocalTuya off for the devices you move, because **a Tuya device only accepts one local connection at a time**.
-2. **Account tab, sign in**: in the app go to *Me → Settings (gear) → Account and Security → User Code*, copy the code, paste it here, tap *Show QR code*, then scan the code with the app's scan icon and approve. Tap **Get my devices**. This fetches every device's current local key and its list of data points, once.
-3. **Find tab, Scan now**: devices on your network show up with their IP address. Saved devices get their IP address updated.
-4. **Devices tab**: each device connects by itself. Open *Entities in Home Assistant* to rename an entity or hide one you do not want. The *On / Off* buttons let you test a switch or light.
+1. **Tuya, Account, Import from LocalTuya** (only if you used LocalTuya). Nothing is changed in LocalTuya. Then switch LocalTuya off for the devices you move, because **a Tuya device only accepts one local connection at a time**.
+2. **Tuya, Account, sign in**: in the app go to *Me → Settings (gear) → Account and Security → User Code*, copy the code, paste it here, tap *Show QR code*, then scan the code with the app's scan icon and approve. Tap **Get my devices**. This fetches every device's current local key and its list of data points, once.
+3. **Tuya, Find, Scan now**: devices on your network show up with their IP address. Saved devices get their IP address updated.
+4. **All devices** (or **Tuya**): each device connects by itself. Open *Entities in Home Assistant* to rename an entity or hide one you do not want. The *On / Off* buttons let you test a switch or light.
 
 Each Tuya device appears as its own Home Assistant device (Settings → Devices), so you can give it an area. Each entity's name starts with its Tuya device's name, so rename the device on its Settings panel *before* you rely on the entity IDs. Renaming later changes the display name; Home Assistant keeps the old entity ID.
 
@@ -22,17 +26,17 @@ Open the device and tap **Check connection**. It tests, in order: is the device 
 | What you see | Cause | Fix |
 |---|---|---|
 | "The device refuses the connection" | Something else holds the device's single local connection: the Tuya Smart / Smart Life app open on a phone, LocalTuya, another add-on. | Close the phone apps, switch the other integration off, wait a minute. |
-| "Connected, but the reply could not be read" | The local key or protocol version is wrong. Re-pairing a device in the app creates a new key. | Account tab → **Get my devices**. |
-| "The device does not answer" | Unplugged, weak Wi-Fi, or a new IP address. | Find tab → **Scan now**. Give the device a fixed IP in your router. |
+| "Connected, but the reply could not be read" | The local key or protocol version is wrong. Re-pairing a device in the app creates a new key. | Tuya, Account → **Get my devices**. |
+| "The device does not answer" | Unplugged, weak Wi-Fi, or a new IP address. | Tuya, Find → **Scan now**. Give the device a fixed IP in your router. |
 
 The add-on tries every protocol version by itself and remembers the one that works.
 
-## Bluetooth lights (Lights tab)
+## Bluetooth lights (Bluetooth tab)
 
 For LED strips and bulbs that use the **Lotus Lantern**, **LotusLamp X** or **duoCo Strip** apps (Bluetooth names like `ELK-BLEDOM`, `ELK-BLE`, `LEDBLE`, `MELK`, `ELK-BULB`). This replaces the elkbledom / LED BLE integrations.
 
 1. Close the strip's phone app. A strip only talks to one device at a time.
-2. **Lights tab, Find strips**. Strips show up with their signal strength. Turn on *Show every Bluetooth device* if yours has an odd name.
+2. **Bluetooth tab, Find strips**. Strips show up with their signal strength. Turn on *Show every Bluetooth device* if yours has an odd name.
 3. Type a name and tap **Add**. The strip appears in Home Assistant as a light (color, brightness, effects). You can also use the On, Off, color, brightness and effect controls on the page.
 4. If you used the elkbledom or LED BLE integration for the same strip, remove it, or you will have two lights for one strip.
 
@@ -68,7 +72,7 @@ If the account has no data point list for a device (or you added it by hand), th
 
 **Get the codes.** On the **Cloud Intelligence** tab tap **Start capture**, set your phone's Wi-Fi proxy to the server and port shown, install and trust the certificate from http://mitm.it, then open the Cloud Intelligence app and tap into each plug. The plugs appear on the page and are saved. Press **Stop capture**, turn the phone's proxy off and delete the certificate profile. The capture stops by itself after 30 minutes. You can also use **Add a plug by hand**.
 
-**Connect.** Name the plug and tap **Connect**. It shows on the **Devices** tab and appears in Home Assistant as a switch on its own device, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
+**Connect.** Name the plug and tap **Connect**. It shows on the **All devices** tab and appears in Home Assistant as a switch on its own device, controlled over your network. If you used the Cloud Intelligence Plugs integration, delete that plug there first (Settings → Devices & Services). The new switch may have a different entity ID, so check your automations and dashboards.
 
 **Codes and settings.** The IP address is found automatically; type it only if the plug is not found. You can change how often the plug is checked (3 to 300 seconds). If a plug starts rejecting its codes, capture it again: the new codes are picked up on their own.
 
