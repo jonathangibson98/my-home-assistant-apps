@@ -44,7 +44,8 @@ Things to know:
 
 - **Range**: the Home Assistant box needs to hear the strip. Put it within a few meters, or add an ESPHome Bluetooth proxy near the strip. The add-on uses the Bluetooth adapter of the machine running Home Assistant.
 - **No state back**: these strips cannot report what they are doing. If you change one with the phone app or the remote, Home Assistant will not know until you change it again.
-- **Connection**: the add-on connects when you send a command (the first one after a pause takes a couple of seconds) and lets go after 5 minutes, so the phone app works again in between.
+- **Connection**: by default the add-on keeps each strip connected and reconnects by itself if it drops. A strip only talks to one device at a time, so while the add-on holds it the phone app can't. Turn **Stay connected** off in the strip's settings and the add-on connects only when you send a command and lets go after 5 minutes.
+- **Weak signal**: a signal of about -85 or worse (shown when you scan) is very weak and the connection will be flaky. Move the Home Assistant box or the strip closer, or use a USB Bluetooth adapter on an extension cable. Bluetooth proxies (ESPHome) don't help, the add-on uses the box's own Bluetooth.
 - **Dimming**: by default brightness is done by dimming the color, which works on every strip. If your strip has its own brightness and you prefer it, open the strip's *Settings* and switch *Dimming*.
 - **Short effect list**: only 6 effects show in the Home Assistant dropdown by default. Open the strip's *Settings*, tick the effects you want (they save by themselves), or use **Short list** / **All effects**.
 - **Effect speed** is under *Settings*. It is sent before an effect starts.

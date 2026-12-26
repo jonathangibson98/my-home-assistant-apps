@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- **Bluetooth strips stay connected.** Each strip now gets a background keeper that holds the link, notices when it drops and reconnects (waiting longer between tries while the strip can't be heard). Commands go out instantly because the link is already open. Turn **Stay connected** off in a strip's settings to go back to letting go after 5 minutes (so the phone app can use it).
+- **Better at hearing weak strips.** Looking for the strip is tried three times (10 seconds each) before giving up, and the connect has a longer timeout.
+- **Real errors.** The strip's card and the add-on log now say what actually failed, not just "cannot hear the strip". A very weak signal (around -85 or worse) is the usual cause: move the Home Assistant box or the strip closer, or use a USB Bluetooth adapter on an extension cable.
+
 ## 2.3.0
 
 - **Local Devices is tidier.** Four tabs: **All devices** (everything connected in one list, grouped by type, with On/Off for plugs and Bluetooth strips and a "needs attention" count), **Tuya** (Devices, Find and Account all inside it), **Cloud Intelligence** and **Bluetooth**. Cloud Intelligence plugs are no longer mixed into the Tuya list. Each kind of device is one entry in a list in the page, so a new kind later gets its own tab and its own group in All devices without crowding the others.
