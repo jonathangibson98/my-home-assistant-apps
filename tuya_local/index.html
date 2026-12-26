@@ -16,6 +16,11 @@ body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-app
   padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}
 nav{display:flex;gap:6px;padding:10px;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
 nav button{flex:1;padding:10px 4px;min-width:0}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top nav{position:static;border-bottom:0}
+header.top nav#sec{padding-bottom:0}header.top nav#sec button{font-weight:600;border-radius:10px 10px 4px 4px}
+header.top nav#tabs{padding-top:6px}header.top nav#tabs button{font-size:14px;padding:8px 4px}
+.frame{display:block;width:100%;border:0;height:calc(100vh - 150px);height:calc(100dvh - 150px);min-height:480px;background:transparent}
 button{background:var(--line);color:var(--txt);border:0;border-radius:8px;padding:10px 14px;font:inherit;font-size:15px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -707,13 +712,7 @@ window.__hbAddon = "tuya_local";
 </script>
 <!-- /ha-theme -->
 
-<nav>
-  <button data-t="devices" onclick="go('devices')">Devices</button>
-  <button data-t="find" onclick="go('find')">Find</button>
-  <button data-t="account" onclick="go('account')">Account</button>
-  <button data-t="ci" onclick="go('ci')">Cloud Intelligence</button>
-  <button data-t="lights" onclick="go('lights')">Lights</button>
-</nav>
+<header class="top"><nav id="sec"></nav><nav id="tabs"></nav></header>
 <main id="main"></main>
 <script>
 const $ = s => document.querySelector(s);
@@ -736,14 +735,23 @@ async function api(path, body) {
 let tab = 'devices', S = {devices: [], scan: {}, signed_in: false, mqtt: true}, polling = null, diag = {}, msg = {};
 const STATE = {online: 'Connected', error: 'Not connected', connecting: 'Connecting…', waiting: 'Needs setup', offline: 'Offline', disabled: 'Turned off', starting: 'Starting…'};
 
-function go(t) { tab = t; document.querySelectorAll('nav button').forEach(b => b.className = b.dataset.t === t ? 'on' : ''); draw(true); }
+const SECTIONS = {
+  devices: {label: 'Local Devices', tabs: [['devices', 'Devices'], ['find', 'Find'], ['account', 'Account'], ['ci', 'Cloud Intelligence'], ['lights', 'Lights']]},
+  features: {label: 'Home Features', tabs: [['party', 'Party Lights'], ['sleep', 'Sleep Tracker']]}};
+let section = 'devices'; const lastTab = {devices: 'devices', features: 'party'};
+const sectionOf = t => Object.keys(SECTIONS).find(k => SECTIONS[k].tabs.some(x => x[0] === t));
+function renderNav() {
+  $('#sec').replaceChildren(...Object.entries(SECTIONS).map(([k, sec]) => h('button', {className: k === section ? 'on' : '', textContent: sec.label, onclick: () => go(lastTab[k])})));
+  $('#tabs').replaceChildren(...SECTIONS[section].tabs.map(([t, label]) => h('button', {className: t === tab ? 'on' : '', 'data-t': t, textContent: label, onclick: () => go(t)})));
+}
+function go(t) { tab = t; section = sectionOf(t) || section; lastTab[section] = t; renderNav(); draw(true); }
 
 async function load() {
   const j = await api('state');
   if (!j.devices) return;
   S = j;
   const busy = document.querySelector('#main details[open]') || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
+  if (tab === 'devices' && busy) patch(); else if (tab !== 'ci' && tab !== 'lights' && tab !== 'party' && tab !== 'sleep' && !(tab === 'account' && $('#user_code') && document.activeElement === $('#user_code'))) draw();
 }
 
 // ---------- devices ----------
@@ -1088,8 +1096,10 @@ const rgb2hex = c => '#' + c.map(n => Math.max(0, Math.min(255, n | 0)).toString
 function lightsView() {
   const v = h('div'), live = h('div');
   let last = '', armed = null;
+  const opened = new Set();  // which Settings panels stay open across redraws
   const act = async (path, body) => { const r = await api(path, body); if (r.error) alert(r.error); last = ''; setTimeout(refresh, 300); return r; };
   const send = (l, set, el) => { if (el && el.tagName === 'BUTTON') el.textContent = '…'; return act('ble/control', {id: l.id, set}); };
+  const saveEffects = (l, d, pick, dim, speed) => { opened.add(l.id); return act('ble/settings', {id: l.id, dim: dim.value, speed: +speed.value, effects: pick()}); };
   async function refresh() {
     const j = await api('ble');
     if (tab !== 'lights' || !j.lights) return;
@@ -1123,7 +1133,7 @@ function lightsView() {
       const color = h('input', {type: 'color', value: rgb2hex(l.rgb), 'aria-label': 'Color', onchange: (e) => send(l, {state: 'ON', color: Object.fromEntries(hex2rgb(e.target.value).map((n, i) => ['rgb'[i], n]))})});
       const bri = h('input', {type: 'range', min: 1, max: 255, value: l.brightness, style: 'flex:1;min-width:140px', 'aria-label': 'Brightness', onchange: (e) => send(l, {state: 'ON', brightness: +e.target.value})});
       const eff = h('select', {'aria-label': 'Effect', onchange: (e) => send(l, {state: 'ON', effect: e.target.value})},
-        ...j.effects.map(x => h('option', {value: x, textContent: x, selected: x === l.effect})));
+        ...['Static', ...l.shown, ...(l.effect !== 'Static' && !l.shown.includes(l.effect) ? [l.effect] : [])].map(x => h('option', {value: x, textContent: x, selected: x === l.effect})));
       const dim = h('select', {}, h('option', {value: 'color', textContent: 'Dim the color (works on every strip)', selected: l.dim === 'color'}),
         h('option', {value: 'strip', textContent: "Use the strip's own brightness", selected: l.dim === 'strip'}));
       const speed = h('input', {type: 'range', min: 1, max: 31, value: l.speed, style: 'flex:1;min-width:140px'});
@@ -1139,11 +1149,20 @@ function lightsView() {
           h('button', {className: 'sm', textContent: 'Off', onclick: (e) => send(l, {state: 'OFF'}, e.target)}), color, bri),
         h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Effect'}), eff),
         h('div', {className: 'row'}, name, h('button', {className: 'sm', textContent: 'Save name', onclick: () => act('ble/rename', {id: l.id, name: name.value})})),
-        h('details', {}, h('summary', {textContent: 'Settings'}),
+        (() => {
+          const d = h('details', {open: opened.has(l.id)}, h('summary', {textContent: 'Settings'}),
           h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Dimming'}), dim),
           h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Effect speed (1 to 31)'}), speed),
           h('div', {className: 'meta', textContent: l.address + (l.model ? ' · ' + l.model : '')}),
-          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Save settings', onclick: () => act('ble/settings', {id: l.id, dim: dim.value, speed: +speed.value})}), del))));
+          h('div', {className: 'row'}, h('span', {className: 'meta', textContent: 'Effects in the Home Assistant dropdown (' + l.shown.length + ' of ' + (j.effects.length - 1) + ')'})),
+          h('div', {style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px'}, ...j.effects.slice(1).map(ef => h('label', {className: 'meta', style: 'display:flex;gap:6px;align-items:center;margin:0'},
+            h('input', {type: 'checkbox', checked: l.shown.includes(ef), onchange: () => saveEffects(l, d, () => [...d.querySelectorAll('input[data-ef]:checked')].map(i => i.dataset.ef), dim, speed), 'data-ef': ef}), ef))),
+          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Short list', onclick: () => saveEffects(l, d, () => l.default_effects, dim, speed)}),
+            h('button', {className: 'sm', textContent: 'All effects', onclick: () => saveEffects(l, d, () => j.effects.slice(1), dim, speed)})),
+          h('div', {className: 'row'}, h('button', {className: 'sm', textContent: 'Save settings', onclick: () => act('ble/settings', {id: l.id, dim: dim.value, speed: +speed.value})}), del));
+          d.addEventListener('toggle', () => d.open ? opened.add(l.id) : opened.delete(l.id));
+          return d;
+        })()));
     }
     if (!j.lights.length && !(sc.ts && !sc.running)) kids.push(h('p', {className: 'meta', textContent: 'No lights added yet. Tap Find strips.'}));
     live.replaceChildren(...kids);
@@ -1156,13 +1175,32 @@ function lightsView() {
   return v;
 }
 
+// ---------- Home Features: Party Lights and Sleep Tracker (their own pages, shown inside this one) ----------
+let featTimer = null;
+function featureView(key) {
+  const name = (SECTIONS.features.tabs.find(x => x[0] === key) || [])[1] || key, v = h('div');
+  const note = h('p', {className: 'note', textContent: name + ' is starting. This takes a few seconds.'});
+  v.append(note);
+  let framed = false;
+  async function refresh() {
+    const j = await api('features');
+    if (tab !== key || framed) return;
+    const f = (j.features || []).find(x => x.key === key) || {};
+    if (f.running) { framed = true; clearInterval(featTimer); v.replaceChildren(h('iframe', {className: 'frame', src: 'f/' + key + '/', title: name})); }
+    else if (f.error) note.textContent = f.error;
+  }
+  refresh(); clearInterval(featTimer); featTimer = setInterval(refresh, 2000);
+  return v;
+}
+
 function draw(force) {
   if (tab !== 'account') clearInterval(qrTimer);
   if (tab !== 'ci') clearInterval(ciTimer);
   if (tab !== 'lights') clearInterval(bleTimer);
-  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : accountView();
+  if (tab !== 'party' && tab !== 'sleep') clearInterval(featTimer);
+  const view = tab === 'devices' ? devicesView() : tab === 'find' ? findView() : tab === 'ci' ? ciView() : tab === 'lights' ? lightsView() : tab === 'party' || tab === 'sleep' ? featureView(tab) : accountView();
   $('#main').replaceChildren(view);
-  document.querySelectorAll('nav button').forEach(b => b.className = b.dataset.t === tab ? 'on' : '');
+  renderNav();
 }
 go('devices'); load(); setInterval(load, 3000);
 </script>

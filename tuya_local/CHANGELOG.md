@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- **Two sections now: Local Devices and Home Features.** Local Devices is everything above (Devices, Find, Account, Cloud Intelligence, Lights). **Home Features** holds **Party Lights** and **Sleep Tracker**, which now run inside Local Hub, so you install one add-on instead of three. They keep their own pages, shown inside Local Hub.
+- **Shorter dropdowns.** Party Lights now puts only 10 modes in its Home Assistant mode dropdown (pick which ones under Setup → Modes in the dropdown; Short list and All modes buttons). Your own custom options in a linked helper are left alone. Each Bluetooth strip has the same: only 6 effects show by default, pick more under its Settings.
+- Party Lights and Sleep Tracker start with empty data here. Stop the old Party Lights and Sleep Tracker add-ons first (two copies would make duplicate entities). For Sleep Tracker, use Backups in the old add-on, then restore in the new page. Party Lights settings have to be entered again. Automations that call `hassio.addon_stdin` need the new add-on slug.
+- New permissions (needed by the two features): Home Assistant API, Supervisor API, stdin, and the `/share` folder.
+
 ## 2.0.0
 
 - **Renamed to Local Hub** (sidebar, page title). The add-on keeps its internal ID, so nothing needs reinstalling and your Tuya devices, plugs and settings stay as they are.

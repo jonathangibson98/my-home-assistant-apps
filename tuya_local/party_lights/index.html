@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a14">
+<meta name="format-detection" content="telephone=no">
+<title>Party Lights</title>
+<style>
+:root{--bg:#0b0a14;--card:#16142a;--card2:#201d3a;--line:#2c2850;--text:#f3f1ff;--dim:#a29dc8;--acc:#ff2bd6;--acc2:#00e5ff;--ok:#4ee69b;--bad:#ff6b8b;--r:20px;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;overscroll-behavior-y:contain}
+body{background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px} /* 16px stops iOS zooming in on focus */
+button{cursor:pointer;border:0;background:var(--card2);border-radius:14px;padding:12px 16px;min-height:46px;font-weight:600;touch-action:manipulation}
+button:active{transform:scale(.97);opacity:.9}
+button.pri{background:linear-gradient(135deg,var(--acc),#7b2cff);color:#fff}
+button.ghost{background:transparent;border:1px solid var(--line)}
+button.small{min-height:36px;padding:7px 12px;font-size:14px;border-radius:11px}
+input,select,textarea{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:13px;padding:12px 14px;min-height:48px;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);
+  background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+textarea{resize:vertical;min-height:90px}
+input[type=color]{padding:3px;width:52px;height:48px;border-radius:12px}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+h2{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:22px 4px 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card+.card{margin-top:12px}
+.dim{color:var(--dim)}.small{font-size:14px}.tiny{font-size:12.5px}
+.row{display:flex;gap:10px;align-items:center}.grow{flex:1;min-width:0}
+.l{display:block;font-size:14px;color:var(--dim);margin:14px 2px 6px}
+.l:first-child{margin-top:0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header{position:sticky;top:0;z-index:20;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:rgba(11,10,20,.82);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgba(255,255,255,.06)}
+header .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.title{font-size:20px;font-weight:800;letter-spacing:-.01em}
+.sub{font-size:13px;color:var(--dim)}
+.power{width:58px;height:58px;min-height:0;border-radius:50%;padding:0;font-size:26px;flex:none;background:var(--card2);box-shadow:inset 0 0 0 2px var(--line)}
+.power.on{background:conic-gradient(from 0deg,var(--acc),var(--acc2),#ffe600,var(--acc));box-shadow:0 0 24px rgba(255,43,214,.45);animation:spin 6s linear infinite}
+.power.on span{display:inline-block;animation:spin 6s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.now{display:flex;gap:14px;align-items:center;margin-top:14px;position:relative;overflow:hidden}
+.now .art{width:76px;height:76px;border-radius:16px;flex:none;object-fit:cover;background:var(--card2);display:grid;place-items:center;font-size:34px}
+.mode{font-size:21px;font-weight:800;line-height:1.15}
+.sw{display:flex;gap:4px;margin-top:8px}.sw i{flex:1;max-width:30px;height:8px;border-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card2);border-radius:99px;padding:6px 8px 6px 12px;font-size:14px;max-width:100%}
+.chip.run{background:rgba(255,43,214,.16);color:#ffc2f0;padding-right:12px}
+.chip button{min-height:26px;width:26px;padding:0;border-radius:50%;background:rgba(255,255,255,.08);font-size:15px}
+.dev{display:flex;align-items:center;gap:8px;min-height:60px;border-bottom:1px solid rgba(255,255,255,.06)}.dev:last-child{border-bottom:0}
+.dev.off .dn{opacity:.45}.dev .dn{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.dev button{min-width:40px;min-height:40px;padding:0 8px;font-size:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card2);color:var(--dim)}
+.pill.ok{color:var(--ok);background:rgba(78,230,155,.12)}.pill.bad{color:var(--bad);background:rgba(255,107,139,.12)}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(min-width:560px){.modes{grid-template-columns:repeat(4,1fr)}}
+.m{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px 4px;min-height:84px;border-radius:16px;font-size:13px;font-weight:600;line-height:1.15;text-align:center;background:var(--card)}
+.m .ic{font-size:27px;line-height:1}
+.m.on{background:linear-gradient(160deg,rgba(255,43,214,.32),rgba(0,229,255,.16));box-shadow:inset 0 0 0 2px var(--acc)}
+.m.off.on{background:rgba(255,107,139,.15);box-shadow:inset 0 0 0 2px var(--bad)}
+.hs{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -14px;padding:2px 14px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hs::-webkit-scrollbar{display:none}
+.th{scroll-snap-align:start;flex:none;width:118px;text-align:left;padding:10px;border-radius:15px;background:var(--card);font-size:13.5px;min-height:62px}
+.th.on{box-shadow:inset 0 0 0 2px var(--acc2)}
+.sl{display:grid;grid-template-columns:96px 1fr 50px;gap:10px;align-items:center;min-height:46px}
+.sl b{text-align:right;font-size:15px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:30px;padding:0;border:0;background:transparent;min-height:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--acc) var(--p,50%),var(--card2) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;margin-top:-11px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--card2)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--acc)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#fff;border:0}
+.list{background:var(--card);border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
+.li{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:64px;border-bottom:1px solid rgba(255,255,255,.06)}
+.li:last-child{border-bottom:0}
+.li .ic{width:42px;height:42px;border-radius:12px;background:var(--card2);display:grid;place-items:center;font-size:23px;flex:none}
+.li.run .ic{background:rgba(255,43,214,.2)}
+.li .st{font-size:13px;color:var(--dim)}
+.li.run .st{color:var(--ok)}
+.li [data-open]{cursor:pointer}
+.sw2{position:relative;width:52px;height:32px;flex:none}
+.sw2 input{position:absolute;opacity:0;width:100%;height:100%;margin:0;min-height:0;z-index:1;cursor:pointer}
+.sw2 span{position:absolute;inset:0;border-radius:99px;background:#3a3660;transition:.2s}
+.sw2 span::after{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.sw2 input:checked+span{background:var(--ok)}
+.sw2 input:checked+span::after{transform:translateX(20px)}
+.opt{display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid rgba(255,255,255,.06)}
+.opt:last-child{border-bottom:0}
+.quick{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.quick{grid-template-columns:repeat(4,1fr)}}
+.quick button{display:flex;align-items:center;gap:8px;justify-content:flex-start;background:var(--card);font-size:14.5px;min-height:54px;text-align:left;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.quick .ic{font-size:22px}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:15px}
+.chk .d{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;flex:none;margin-top:1px}
+.chk .d.ok{background:rgba(78,230,155,.2);color:var(--ok)}.chk .d.bad{background:rgba(255,107,139,.2);color:var(--bad)}
+.ents{font-size:14px}
+.ents div{display:flex;flex-wrap:wrap;gap:4px 10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.ents div:last-child{border:0}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card2);padding:2px 6px;border-radius:6px;word-break:break-all}
+pre{font:12.5px ui-monospace,Menlo,monospace;background:var(--card2);padding:12px;border-radius:12px;overflow:auto;margin:8px 0 0}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(18,16,32,.88);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-top:1px solid rgba(255,255,255,.07);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav .in{display:flex;max-width:560px;margin:0 auto}
+nav button{flex:1;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--dim);min-height:52px;padding:5px 0}
+nav button .ic{font-size:23px;line-height:1;filter:grayscale(.7);opacity:.8}
+nav button.on{color:var(--text)}nav button.on .ic{filter:none;opacity:1}
+.shade{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s}
+.shade.open{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-height:88vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;
+  padding:8px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);-webkit-overflow-scrolling:touch}
+.sheet.open{transform:none}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:#4a466e;margin:4px auto 12px}
+@media(min-width:700px){.sheet{left:50%;width:560px;margin-left:-280px;bottom:20px;border-radius:24px}}
+.toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;transition:.25s;background:#fff;color:#111;
+  padding:11px 18px;border-radius:99px;font-size:15px;font-weight:600;z-index:50;pointer-events:none;max-width:90vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.banner{margin-top:12px;padding:12px 14px;border-radius:16px;font-size:15px;background:rgba(255,190,90,.12);border:1px solid rgba(255,190,90,.35)}
+</style>
+<!-- ha-mobile v1.1.0: copied from .shared/ha-mobile.css, edit it there -->
+<style id="ha-mobile">
+/* HA Mobile v1.1.0
+ * Shared phone fixes for every add-on page, tuned for the Home Assistant iPhone app.
+ * Copied into each page by .shared/sync_mobile.py: edit it here, then run .shared/sync.sh.
+ * Rules use :where() (no specificity), so a page's own styles always win; only the
+ * font-size rule that stops iOS zooming into text fields is forced.
+ */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:where(body){overflow-wrap:break-word} /* long words and error text wrap instead of widening the page */
+:where(img,video,canvas){max-width:100%}
+:where(img,video){height:auto}
+:where(pre){max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+:where(code,a,td,th,li,p){overflow-wrap:anywhere}
+:where(table){max-width:100%}
+@media (max-width:760px){
+  /* iOS zooms the whole page into any text field under 16px; this stops it */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]),
+  select,textarea{font-size:16px!important}
+  /* the page never scrolls sideways: only up and down (and pinch) */
+  html,body{max-width:100%;overflow-x:hidden}
+  html{touch-action:pan-y pinch-zoom}
+  /* wide tables scroll sideways instead of stretching the page */
+  :where(table){display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* rows of tabs scroll sideways instead of getting cut off */
+  :where(.tabs,.subtabs,.seg,[role=tablist]){flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+  :where(.tabs,.subtabs,.seg,[role=tablist])::-webkit-scrollbar{display:none}
+  :where(.tabs,.subtabs,.seg,[role=tablist])>*{flex-shrink:0}
+  :where(dialog,.modal,.dialog,.sheet){max-width:calc(100vw - 16px)}
+}
+@media (pointer:coarse){
+  /* finger-sized targets (Apple's guideline is 44pt) */
+  :where(button,.btn,[role=tab],[role=button],select,summary){min-height:40px}
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])){min-height:40px}
+  :where(input[type=checkbox],input[type=radio]){width:20px;height:20px}
+  :where(input[type=range]){min-height:32px}
+  :where(a[href="backups"]){display:inline-block;padding:10px 12px} /* the Backups link at the bottom of each page */
+  :where(a,button,summary,label,[role=button]){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+}
+</style>
+<!-- /ha-mobile -->
+</head>
+<body>
+<!-- ha-theme v1.3.0: copied from .shared/ha-theme.js, edit it there -->
+<script>
+window.__hbAddon = "party_lights";
+/* HA Theme Bridge v1.3.0
+ * Makes an add-on web UI follow the active Home Assistant theme (colors, dark/light,
+ * dashboard wallpaper, glass blur, card corners and shadows) and updates live when
+ * the theme changes. It reads the theme from the Home Assistant page that holds the
+ * add-on (ingress runs on the same origin) and remaps this page's own colors to it.
+ * Opened outside Home Assistant it does nothing, so the page keeps its own look.
+ * Wallpaper, first match wins: the add-on's own "wallpaper" option (Configuration tab), then the
+ * shared add-on wallpaper picked in Photo Hub (/local/addon-wallpaper/wallpaper.json), then the theme's.
+ * The add-on option:
+ *   empty = use the theme's wallpaper, "none" = no wallpaper, or an image:
+ *   /local/pic.jpg (= /config/www/pic.jpg), just pic.jpg, /config/www/..., or https://...
+ * Readability: over a wallpaper it measures the picture's bright and dark areas and dims (dark
+ * themes) or lightens (light themes) it just enough for text to reach a 4.5:1 contrast.
+ * Opt out on a page: <html data-ha-theme-off>
+ * Variables you can use in new pages: --hb-bg --hb-card --hb-text --hb-text2 --hb-line
+ * --hb-primary --hb-accent --hb-on --hb-error --hb-warning --hb-success --hb-field,
+ * plus every core HA variable (--primary-color, --card-background-color, ...).
+ */
+(function () {
+  'use strict';
+  if (window.__haThemeBridge) return;
+  window.__haThemeBridge = 1;
+  var doc = document, root = doc.documentElement;
+  if (root.hasAttribute('data-ha-theme-off')) return;
+
+  /* ---------- find the Home Assistant window above us ---------- */
+  var HA = null;
+  try {
+    var w = window;
+    while (w.parent && w.parent !== w) {
+      w = w.parent;
+      if (w.document && w.document.querySelector('home-assistant')) HA = w;
+    }
+  } catch (e) { /* cross-origin parent: stop climbing */ }
+  if (!HA) return;
+  var nested = window.parent !== HA;
+
+  /* ---------- color helpers ---------- */
+  function parse(c) {
+    if (!c) return null;
+    c = String(c).trim().toLowerCase();
+    var m;
+    if (c.charAt(0) === '#') {
+      var h = c.slice(1);
+      if (!/^[0-9a-f]+$/.test(h)) return null;
+      if (h.length === 3 || h.length === 4) h = h.replace(/./g, '$&$&');
+      if (h.length !== 6 && h.length !== 8) return null;
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16),
+        h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1];
+    }
+    if ((m = c.match(/^rgba?\(([^)]+)\)$/))) {
+      var p = m[1].split(/[\s,\/]+/).filter(Boolean);
+      if (p.length < 3) return null;
+      var f = function (v, alpha) {
+        return /%$/.test(v) ? parseFloat(v) * (alpha ? 0.01 : 2.55) : parseFloat(v);
+      };
+      var out = [f(p[0]), f(p[1]), f(p[2]), p.length > 3 ? f(p[3], 1) : 1];
+      for (var i = 0; i < 4; i++) if (isNaN(out[i])) return null;
+      return out;
+    }
+    if (c === 'white') return [255, 255, 255, 1];
+    if (c === 'black') return [0, 0, 0, 1];
+    if (c === 'transparent') return [0, 0, 0, 0];
+    return null;
+  }
+  function info(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), ch = mx - mn, h = 0;
+    if (ch) {
+      if (mx === r) h = ((g - b) / ch) % 6;
+      else if (mx === g) h = (b - r) / ch + 2;
+      else h = (r - g) / ch + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { l: (mx + mn) / 2, ch: ch, h: h, a: c[3] };
+  }
+  /* greys, plus the dark navy/indigo shades many dark UIs use as their "grey" */
+  function isNeutral(i) {
+    return i.ch < 0.12 || (i.ch < 0.2 && i.h >= 200 && i.h <= 290 && (i.l < 0.32 || i.l > 0.85));
+  }
+  function lum(c) { return c ? (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 : 0; }
+  function rgbStr(c) { return Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]); }
+  function hueRole(h) {
+    return (h < 15 || h >= 335) ? 'error' : h < 65 ? 'warning' : h < 170 ? 'success' : 'primary';
+  }
+  function tint(role, a) { return 'rgba(var(--hb-' + role + '-rgb),' + (Math.round(a * 1000) / 1000) + ')'; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var probe = null;
+  function toRGB(v) {
+    v = (v || '').trim();
+    if (!v) return null;
+    var p = parse(v);
+    if (p) return p;
+    if (!probe) {
+      probe = doc.createElement('i');
+      probe.style.display = 'none';
+      (doc.body || root).appendChild(probe);
+    }
+    probe.style.color = '';
+    probe.style.color = v;
+    if (!probe.style.color) return null;
+    return parse(getComputedStyle(probe).color);
+  }
+
+  /* ---------- what the page looked like before we touched it ---------- */
+  var REFS = { dark: { b: 0.08, t: 0.92 }, light: { b: 0.96, t: 0.12 } };
+  var designScheme = 'dark';
+  (function measure() {
+    var el = doc.body || root, cs = getComputedStyle(el);
+    var txt = parse(cs.color), bg = parse(cs.backgroundColor);
+    if (!bg || bg[3] < 0.5) bg = parse(getComputedStyle(root).backgroundColor);
+    if (txt) designScheme = info(txt).l > 0.5 ? 'dark' : 'light';
+    else if (bg && bg[3] > 0.5) designScheme = info(bg).l < 0.5 ? 'dark' : 'light';
+    var ref = REFS[designScheme];
+    if (txt) ref.t = info(txt).l;
+    if (bg && bg[3] > 0.5 && Math.abs(info(bg).l - ref.t) > 0.3) ref.b = info(bg).l;
+  })();
+
+  /* ---------- color rewriting rules ---------- */
+  var COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:white|black)\b/g;
+  var cardVars = {}, solidVars = {}, pageVars = {};
+
+  function lastCompound(sel) {
+    return (sel || '').split(',').map(function (s) {
+      var parts = s.trim().split(/\s*[\s>+~]\s*/);
+      return parts[parts.length - 1] || '';
+    });
+  }
+  function kindOf(sel) {
+    var lasts = lastCompound(sel), k = '';
+    for (var i = 0; i < lasts.length; i++) {
+      var s = lasts[i].toLowerCase();
+      if (/^(html|body|:root)\b/.test(s)) return 'page';
+      if (/\.(overlay|backdrop|scrim|mask|shade|sheet|modal|lightbox)\b|::backdrop/.test(s)) return 'scrim';
+      if (/^(input|select|textarea)\b|\.(input|field-input|textfield)\b/.test(s)) k = k || 'input';
+      else if (/^(header|nav|footer)\b|\.(top|topbar|nav|navbar|header|footer|bar|toolbar|appbar|bottom|tabbar|savebar)\b/.test(s)) k = k || 'bar';
+      else if (/\.(card|panel|surface|sheet|modal|dialog|popup|menu|toast|drawer|pane|tile)\b|^(dialog|details)\b/.test(s)) k = k || 'card';
+    }
+    return k;
+  }
+  function ctxOf(p) {
+    if (/^background(-color|-image)?$/.test(p)) return 'bg';
+    if (p === 'color' || p === 'caret-color' || p === '-webkit-text-fill-color' || p === 'text-decoration-color') return 'text';
+    if (/^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?-color$/.test(p) || p === 'outline-color' || p === 'column-rule-color') return 'line';
+    if (p === 'accent-color') return 'accent';
+    return '';
+  }
+
+  /* returns {v, solid, card} or null to leave the color alone */
+  function mapColor(c, ctx, ref, kind) {
+    var i = info(c), a = i.a, dark = ref.b < 0.5;
+    if (a === 0) return null;
+    var span = ref.t - ref.b, t = span ? (i.l - ref.b) / span : 0, at = Math.abs(t);
+    var neutral = isNeutral(i) || (ctx === 'line' && i.ch < 0.26 && (dark ? i.l < 0.45 : i.l > 0.6));
+    if (neutral) {
+      if (a < 0.98) {
+        if (t > 0.5) return { v: tint('text', a) };            /* light-on-dark wash -> text tint */
+        if (ctx !== 'bg' || kind === 'scrim') return null;     /* overlays and shadows stay */
+        if (i.l < 0.05 && a < 0.5) return { v: 'var(--hb-inset)' };  /* black wash = inset box */
+        if (i.l < 0.05) return null;
+        if (kind === 'bar' || a > 0.8) return { v: 'var(--hb-bar)', card: true };
+        if (kind === 'card' || a > 0.4) return { v: 'var(--hb-card)', card: true };
+        return { v: 'var(--hb-inset)' };
+      }
+      if (ctx === 'text') return { v: t > 0.72 ? 'var(--hb-text)' : 'var(--hb-text2)' };
+      if (ctx === 'line') return { v: 'var(--hb-line)' };
+      if (ctx === 'accent') return { v: 'var(--hb-primary)' };
+      if (kind === 'page') return { v: 'var(--hb-bg)' };
+      if (kind === 'input') return { v: 'var(--hb-field)' };
+      if (kind === 'bar') return { v: 'var(--hb-bar)', card: true };
+      if (kind === 'card' && t < 0.45) return { v: 'var(--hb-card)', card: true };
+      if (at < 0.04) return { v: 'var(--hb-inset)' };
+      if (t > 0.6) return null;                                 /* bright chip on dark page: leave */
+      return { v: tint('text', clamp(0.03 + at * 0.4, 0.05, 0.16)) };
+    }
+    var role = hueRole(i.h);
+    if (a < 0.98) return { v: tint(role, a) };
+    if (ctx === 'bg') {
+      if (dark ? i.l < 0.3 : i.l > 0.82) return { v: tint(role, 0.2) };   /* tinted note/chip bg */
+      return { v: 'var(--hb-' + role + ')', solid: true };
+    }
+    return { v: 'var(--hb-' + role + ')' };
+  }
+
+  var SEM_NAMES = [
+    [/^(ok|good|success|live|green|pos|positive)(-?\d)?$/, 'success'],
+    [/^(bad|red|danger|err|error|neg|negative)(-?\d)?$/, 'error'],
+    [/^(warn|warning|amber)(-?\d)?$/, 'warning'],
+    [/^(acc|accent|ac|primary|brand|link)$/, 'primary'],
+    [/^(acc|accent|ac|primary)-?2$/, 'accent']
+  ];
+  function mapVar(name, val, ref) {
+    var n = name.slice(2).toLowerCase();
+    if (/^hb-/.test(n)) return null;
+    var c = parse(val);
+    if (!c) return null;
+    var i = info(c), neutral = isNeutral(i), dark = ref.b < 0.5;
+    var span = ref.t - ref.b, t = span ? (i.l - ref.b) / span : 0, at = Math.abs(t);
+    if (n === 'on' || /^(acc|accent|ac|primary)-?(ink|on|fg|text)$|^on-(acc|accent|primary)$/.test(n)) return { v: 'var(--hb-on)' };
+    var soft = /(-|^)(soft|tint|wash|bg|bg2|weak)$|soft$/.test(n), base = n.replace(/-?(soft|tint|wash|bg|bg2|weak|ink)$|soft$/, '');
+    for (var k = 0; k < SEM_NAMES.length; k++) {
+      if (SEM_NAMES[k][0].test(base) && (!neutral || base !== n)) {
+        var role = SEM_NAMES[k][1];
+        if (/-ink$/.test(n)) return { v: 'var(--hb-text)' };
+        if (soft || i.a < 0.98) return { v: tint(role === 'accent' ? 'primary' : role, i.a < 0.98 ? i.a : 0.16) };
+        return { v: 'var(--hb-' + role + ')', solid: true };
+      }
+    }
+    if (/-ink$/.test(n)) return { v: 'var(--hb-text)' };
+    if (!neutral) return null;                                 /* unknown colorful var (state colors): leave */
+    if (i.a < 0.98) return t > 0.5 ? { v: tint('text', i.a) } : null;
+    if (/line|border|sep|divid|rule|stroke|outline/.test(n)) return { v: 'var(--hb-line)' };
+    if (/^(mut|muted|dim|mu|sub|sec|secondary|faint|hint|txt2|text2|tx2|ink2|subtle)(-?\d)?$/.test(n)) return { v: 'var(--hb-text2)' };
+    if (/^(text|txt|tx|fg|fore|ink|c|font-color|text-color)(-?\d)?$/.test(n) && t > 0.3) return { v: t > 0.72 ? 'var(--hb-text)' : 'var(--hb-text2)' };
+    if (/field|input|code|well/.test(n)) return { v: 'var(--hb-field)' };
+    if (/chip|card-?2|panel-?2|surface-?2|bg-?3|raised|hover|alt|elev/.test(n)) return { v: tint('text', dark ? 0.08 : 0.06) };
+    if (/card|panel|surface|sheet|tile|box|pane/.test(n)) return { v: 'var(--hb-card)', card: true };
+    if (/^(bg|bg-?[0-2]|background|base|page|canvas|app-bg|ink)$/.test(n) || at < 0.04) return { v: 'var(--hb-bg)' };
+    if (t > 0.72) return { v: 'var(--hb-text)' };
+    if (t > 0.4) return { v: 'var(--hb-text2)' };
+    return { v: tint('text', clamp(0.03 + at * 0.4, 0.05, 0.14)) };
+  }
+
+  function refVarNames(v) {
+    var out = [], re = /var\(\s*(--[\w-]+)/g, m;
+    while ((m = re.exec(v || ''))) out.push(m[1]);
+    return out;
+  }
+
+  function doStyle(st, sel, scheme) {
+    var ref = REFS[scheme], kind = kindOf(sel), names = [], k;
+    for (k = 0; k < st.length; k++) names.push(st[k]);
+    var solidBg = false, isCard = false;
+    names.forEach(function (p) {
+      var v = st.getPropertyValue(p), pr = st.getPropertyPriority(p);
+      if (p.indexOf('--') === 0) {
+        var r = mapVar(p, v, ref);
+        pageVars[p] = 1;
+        if (r) {
+          if (r.card) cardVars[p] = 1;
+          if (r.solid) solidVars[p] = 1;
+          st.setProperty(p, r.v, pr);
+        }
+        return;
+      }
+      var ctx = ctxOf(p);
+      if (!ctx || !v) return;
+      var nv = v.replace(COLOR_RE, function (tok) {
+        var c = parse(tok);
+        if (!c) return tok;
+        var r = mapColor(c, ctx, ref, kind);
+        if (!r) return tok;
+        if (ctx === 'bg' && r.solid) solidBg = true;
+        if (ctx === 'bg' && r.card) isCard = true;
+        return r.v;
+      });
+      if (nv !== v) st.setProperty(p, nv, pr);
+    });
+    /* shorthands that mix var() with literal colors only show up on the shorthand itself */
+    ['background', 'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'outline'].forEach(function (p) {
+      var v = st.getPropertyValue(p);
+      if (!v || v.indexOf('var(') < 0) return;
+      var ctx = p === 'background' ? 'bg' : 'line', pr = st.getPropertyPriority(p);
+      var nv = v.replace(COLOR_RE, function (tok) {
+        var c = parse(tok), r = c && mapColor(c, ctx, REFS[scheme], kind);
+        if (!r) return tok;
+        if (ctx === 'bg' && r.card) isCard = true;
+        return r.v;
+      });
+      if (nv !== v) st.setProperty(p, nv, pr);
+    });
+    /* backgrounds written as var(--card) / var(--accent) */
+    ['background', 'background-color', 'background-image'].forEach(function (p) {
+      refVarNames(st.getPropertyValue(p)).forEach(function (n) {
+        if (cardVars[n]) isCard = true;
+        if (solidVars[n]) solidBg = true;
+      });
+    });
+    if (solidBg) {
+      var col = st.getPropertyValue('color');
+      if (!col || /var\(--hb-text2?\)/.test(col) || refVarNames(col).some(function (n) {
+        return /^--(text|txt|tx|ink|fg|c)$/.test(n);
+      })) st.setProperty('color', 'var(--hb-on)');
+    }
+    if (isCard && kind !== 'page') {
+      st.setProperty('-webkit-backdrop-filter', 'var(--hb-blur)');
+      st.setProperty('backdrop-filter', 'var(--hb-blur)');
+      ['top-left', 'top-right', 'bottom-right', 'bottom-left'].forEach(function (c) {
+        var p = 'border-' + c + '-radius', v = st.getPropertyValue(p);
+        if (v && v.indexOf('--hb-radius') < 0) st.setProperty(p, 'var(--hb-radius,' + v + ')');
+      });
+      var sh = st.getPropertyValue('box-shadow');
+      if (sh.indexOf('--hb-shadow') < 0) st.setProperty('box-shadow', 'var(--hb-shadow,' + (sh || 'none') + ')');
+      ['top', 'right', 'bottom', 'left'].forEach(function (s) {
+        var p = 'border-' + s + '-color', v = st.getPropertyValue(p);
+        if (v === 'var(--hb-line)') st.setProperty(p, 'var(--hb-card-border,var(--hb-line))');
+        var pw = 'border-' + s + '-width', w = st.getPropertyValue(pw);
+        if (w && w.indexOf('--hb-') < 0) st.setProperty(pw, 'var(--hb-card-border-width,' + w + ')');
+      });
+    }
+  }
+
+  function schemeOfMedia(text, fallback) {
+    var m = /prefers-color-scheme\s*:\s*(dark|light)/.exec(text || '');
+    return m ? m[1] : fallback;
+  }
+  function walk(rules, scheme) {
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (r.style && r.selectorText != null) {
+        doStyle(r.style, r.selectorText, scheme);
+        if (r.cssRules && r.cssRules.length) walk(r.cssRules, scheme);
+      } else if (r.cssRules && !(r.type === 7)) {           /* media / supports / layer / container */
+        walk(r.cssRules, r.media ? schemeOfMedia(r.media.mediaText, scheme) : scheme);
+      }
+    }
+  }
+  var done = typeof WeakSet === 'function' ? new WeakSet() : null, doneList = [];
+  function seen(s) {
+    if (done) { if (done.has(s)) return true; done.add(s); return false; }
+    if (doneList.indexOf(s) >= 0) return true; doneList.push(s); return false;
+  }
+  function baseScheme(rules) {
+    var dark = false, light = false;
+    (function scan(rs) {
+      for (var i = 0; i < rs.length; i++) {
+        var r = rs[i];
+        if (r.media) {
+          var s = schemeOfMedia(r.media.mediaText, '');
+          if (s === 'dark') dark = true;
+          if (s === 'light') light = true;
+        }
+      }
+    })(rules);
+    if (dark && !light) return 'light';
+    if (light && !dark) return 'dark';
+    return designScheme;
+  }
+  function processSheets() {
+    for (var i = 0; i < doc.styleSheets.length; i++) {
+      var s = doc.styleSheets[i], rules;
+      if (s.ownerNode && s.ownerNode.id === 'hb-style') continue;
+      try { rules = s.cssRules; } catch (e) { continue; }   /* other-origin CSS (CDN): skip */
+      if (!rules || seen(s)) continue;
+      walk(rules, baseScheme(rules));
+    }
+  }
+
+  /* ---------- read the HA theme and publish it as variables ---------- */
+  var CORE = ['primary-color', 'dark-primary-color', 'light-primary-color', 'accent-color', 'text-primary-color',
+    'primary-text-color', 'secondary-text-color', 'disabled-text-color', 'text-light-primary-color',
+    'primary-background-color', 'secondary-background-color', 'card-background-color', 'ha-card-background',
+    'divider-color', 'error-color', 'warning-color', 'success-color', 'info-color', 'state-icon-color',
+    'paper-item-icon-color', 'sidebar-background-color', 'sidebar-text-color', 'app-header-background-color',
+    'app-header-text-color', 'ha-card-border-radius', 'ha-card-box-shadow', 'ha-card-border-color',
+    'ha-card-border-width', 'primary-font-family', 'paper-font-body1_-_font-family', 'lovelace-background',
+    'input-fill-color', 'mdc-theme-primary', 'switch-checked-color', 'table-row-background-color',
+    'table-row-alternative-background-color', 'code-editor-background-color', 'markdown-code-background-color'];
+  var BLUR_VARS = ['ha-card-backdrop-filter', 'card-backdrop-filter', 'ha-card-backdrop', 'backdrop-filter',
+    'glass-blur', 'ha-blur', 'blur', 'card-blur', 'ha-card-blur'];
+  var MOD_VARS = ['card-mod-card', 'card-mod-card-yaml', 'card-mod-root', 'card-mod-view', 'card-mod-row'];
+  var lastKey = '', copied = {}, wallOverride = null;   /* null = no add-on option set */
+  var globalWall = null;                               /* null = no shared wallpaper from Photo Hub */
+
+  function themeSource() {
+    var d = HA.document;
+    return d.querySelector('home-assistant') || d.documentElement;
+  }
+  function readTheme() {
+    var cs = HA.getComputedStyle(themeSource());
+    var g = function (n) { return (cs.getPropertyValue('--' + n) || '').trim(); };
+    var th = { vars: {} };
+    var names = CORE.slice(), i, st = HA.document.documentElement.style;
+    for (i = 0; i < st.length; i++) if (st[i].indexOf('--') === 0) names.push(st[i].slice(2));
+    for (i = 0; i < cs.length; i++) if (cs[i].indexOf('--') === 0 && names.length < 900) names.push(cs[i].slice(2));
+    names.forEach(function (n) {
+      var v = g(n);
+      if (v && v.length < 400) th.vars['--' + n] = v;
+    });
+    var blur = '';
+    for (i = 0; i < BLUR_VARS.length && !blur; i++) blur = g(BLUR_VARS[i]);
+    for (i = 0; i < MOD_VARS.length && !blur; i++) {
+      var m = /backdrop-filter\s*:\s*([^;}!\n]+)/i.exec(g(MOD_VARS[i]));
+      if (m) blur = m[1].trim();
+    }
+    if (/^[\d.]+(px|rem|em)$/.test(blur)) blur = 'blur(' + blur + ')';
+    if (/var\(/.test(blur)) blur = '';
+    th.blur = blur;
+    th.bg = toRGB(g('primary-background-color')) || [17, 17, 17, 1];
+    th.bg2 = toRGB(g('secondary-background-color')) || th.bg;
+    th.text = toRGB(g('primary-text-color')) || (lum(th.bg) < 0.5 ? [225, 225, 225, 1] : [33, 33, 33, 1]);
+    th.text2 = toRGB(g('secondary-text-color')) || th.text;
+    th.cardRaw = g('ha-card-background') || g('card-background-color');
+    th.card = toRGB(th.cardRaw) || th.bg2;
+    th.line = g('divider-color') || 'rgba(' + rgbStr(th.text) + ',.12)';
+    th.primary = toRGB(g('primary-color')) || [3, 169, 244, 1];
+    th.accent = toRGB(g('accent-color')) || th.primary;
+    th.on = toRGB(g('text-primary-color')) || [255, 255, 255, 1];
+    th.error = toRGB(g('error-color')) || [219, 68, 55, 1];
+    th.warning = toRGB(g('warning-color')) || [255, 166, 0, 1];
+    th.success = toRGB(g('success-color')) || [67, 160, 71, 1];
+    th.info = toRGB(g('info-color')) || [3, 155, 229, 1];
+    th.wall = g('lovelace-background');
+    if (th.wall && !/url\(|gradient\(/.test(th.wall) && !toRGB(th.wall)) th.wall = '';
+    if (wallOverride !== null) th.wall = wallOverride;
+    else if (globalWall !== null) th.wall = globalWall;
+    th.radius = g('ha-card-border-radius');
+    th.shadow = g('ha-card-box-shadow');
+    th.cardBorder = g('ha-card-border-color');
+    th.cardBorderW = g('ha-card-border-width');
+    th.dark = th.wall ? lum(th.text) > 0.5 : lum(th.bg) < 0.5;
+    return th;
+  }
+
+  function set(n, v) {
+    if (v == null || v === '') root.style.removeProperty(n);
+    else root.style.setProperty(n, v);
+  }
+  function css(c) {
+    return c[3] < 1 ? 'rgba(' + rgbStr(c) + ',' + (Math.round(c[3] * 1000) / 1000) + ')' : 'rgb(' + rgbStr(c) + ')';
+  }
+
+  /* ---------- wallpaper readability ---------- */
+  var dimCache = {};           /* wallpaper url -> {dark: alpha, light: alpha} */
+  function lin(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  function relLum(c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); }
+  function contrast(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
+  function wallUrl(w) { var m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(w || ''); return m ? m[1] : ''; }
+  /* smallest overlay alpha so text over the worst part of the picture still reads */
+  function needed(stats, th) {
+    /* browsers mix a see-through layer in screen (sRGB) values, so blend those, then measure */
+    var out = 0.12, bg = th.bg;
+    [[th.text, 4.5], [th.text2, 3.2]].forEach(function (t) {
+      var tl = relLum(t[0]), worst = tl > 0.5 ? stats.hi : stats.lo;
+      for (var a = 0.12; a <= 0.85; a += 0.02) {
+        var mix = [0, 1, 2].map(function (i) { return a * bg[i] + (1 - a) * worst[i]; });
+        if (contrast(tl, relLum(mix)) >= t[1]) { out = Math.max(out, a); return; }
+      }
+      out = Math.max(out, 0.85);
+    });
+    return Math.round(out * 100) / 100;
+  }
+  function measure(url, th) {
+    if (dimCache[url] || !window.Image) return;
+    dimCache[url] = { pending: true };
+    var img = new Image();
+    if (/^https?:/.test(url) && url.indexOf(location.origin) !== 0) img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var cv = doc.createElement('canvas'), n = 48;
+        cv.width = cv.height = n;
+        var cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0, n, n);
+        var px = cx.getImageData(0, 0, n, n).data, ls = [];
+        for (var i = 0; i < px.length; i += 4) {
+          var c = [px[i], px[i + 1], px[i + 2]];
+          ls.push({ l: relLum(c), c: c });
+        }
+        ls.sort(function (a, b) { return a.l - b.l; });
+        /* 5% darkest / brightest areas: what text over the busiest part of the picture sits on */
+        dimCache[url] = { lo: ls[Math.floor(ls.length * 0.05)].c, hi: ls[Math.floor(ls.length * 0.95)].c };
+      } catch (e) { dimCache[url] = { failed: true }; }  /* other site without CORS: use a safe default */
+      lastKey = ''; apply();
+    };
+    img.onerror = function () { dimCache[url] = { failed: true }; };
+    img.src = url;
+  }
+  function dimFor(th) {
+    var url = wallUrl(th.wall);
+    if (!url) return 0;
+    var st = dimCache[url];
+    if (!st) { measure(url, th); return 0.35; }
+    if (st.pending || st.failed) return 0.35;
+    return needed(st, th);
+  }
+
+  function apply() {
+    var th;
+    try { th = readTheme(); } catch (e) { return; }
+    var key = JSON.stringify(th);
+    if (key === lastKey) return;
+    lastKey = key;
+
+    /* every HA variable, so new pages can just use var(--primary-color) */
+    Object.keys(copied).forEach(function (n) { if (!th.vars[n]) root.style.removeProperty(n); });
+    copied = {};
+    Object.keys(th.vars).forEach(function (n) {
+      if (pageVars[n]) return;
+      root.style.setProperty(n, th.vars[n]);
+      copied[n] = 1;
+    });
+
+    var cardSame = Math.abs(lum(th.card) - lum(th.bg)) < 0.01 && th.card[3] > 0.95 && !th.wall;
+    set('--hb-bg', th.wall ? 'rgba(' + rgbStr(th.bg) + ',.45)' : css(th.bg));
+    set('--hb-bg2', css(th.bg2));
+    set('--hb-card', cardSame ? 'rgba(' + rgbStr(th.text) + ',.05)' : (th.cardRaw && !toRGB(th.cardRaw) ? th.cardRaw : css(th.card)));
+    set('--hb-text', css(th.text));
+    set('--hb-text2', css(th.text2));
+    set('--hb-line', th.line);
+    set('--hb-primary', css(th.primary));
+    set('--hb-accent', css(th.accent));
+    set('--hb-on', css(th.on));
+    ['error', 'warning', 'success', 'info'].forEach(function (k) { set('--hb-' + k, css(th[k])); });
+    ['text', 'bg', 'primary', 'accent', 'error', 'warning', 'success', 'info'].forEach(function (k) {
+      set('--hb-' + k + '-rgb', rgbStr(th[k]));
+    });
+    set('--hb-field', 'rgba(' + rgbStr(th.text) + ',' + (th.dark ? '.07' : '.05') + ')');
+    set('--hb-inset', 'rgba(' + rgbStr(th.bg) + ',' + (th.wall ? '.35' : '.6') + ')');
+    set('--hb-bar', th.card[3] < 0.95 || th.wall ? 'var(--hb-card)' : 'rgba(' + rgbStr(th.bg) + ',.92)');
+    set('--hb-blur', th.blur || 'none');
+    set('--hb-radius', th.radius);
+    set('--hb-shadow', th.shadow);
+    set('--hb-card-border', th.cardBorder);
+    set('--hb-card-border-width', th.cardBorderW);
+    var dim = th.wall ? dimFor(th) : 0, veil = 'rgba(' + rgbStr(th.bg) + ',' + dim + ')';
+    set('--hb-dim', String(dim));
+    set('--hb-page', th.wall ? (dim ? 'linear-gradient(' + veil + ',' + veil + ') fixed, ' : '') + th.wall : css(th.bg));
+    root.style.setProperty('color-scheme', th.dark ? 'dark' : 'light');
+    /* a frame whose page and frame element disagree on color-scheme gets an opaque backdrop; keep them equal */
+    try { if (window.frameElement) window.frameElement.style.colorScheme = th.dark ? 'dark' : 'light'; } catch (e) { /* cross-origin */ }
+    root.classList.toggle('hb-dark', th.dark);
+    root.classList.toggle('hb-light', !th.dark);
+    root.classList.toggle('hb-wallpaper', !!th.wall);
+    root.classList.toggle('hb-glass', !!th.blur);
+
+    var s = doc.getElementById('hb-style');
+    if (!s) {
+      s = doc.createElement('style');
+      s.id = 'hb-style';
+      (doc.head || root).appendChild(s);
+    }
+    var page = nested && th.wall ? 'transparent' : 'var(--hb-page)';
+    s.textContent =
+      'html.hb-themed{background:' + page + ' !important;min-height:100%}' +
+      'html.hb-themed body{background:transparent !important;color:var(--hb-text)}' +
+      (th.wall ? 'html.hb-themed iframe{background:transparent !important}' +
+        'html.hb-themed.hb-wallpaper body{text-shadow:0 1px 3px rgba(' + rgbStr(th.bg) + ',.55)}' +
+        'html.hb-themed.hb-wallpaper input,html.hb-themed.hb-wallpaper textarea,html.hb-themed.hb-wallpaper select{text-shadow:none}' : '') +
+      'html.hb-themed ::placeholder{color:var(--hb-text2);opacity:.8}';
+    root.classList.add('hb-themed');
+  }
+
+  /* ---------- per add-on wallpaper option ---------- */
+  function wallCss(v) {
+    v = String(v == null ? '' : v).trim();
+    if (!v || /^(theme|default|auto)$/i.test(v)) return null;
+    if (/^(none|off|no)$/i.test(v)) return '';
+    if (/url\(|gradient\(/.test(v)) return v;
+    v = v.replace(/^\/?(config|homeassistant)\/www\//, '/local/').replace(/^www\//, '/local/');
+    if (!/^(https?:)?\/\//.test(v) && v.charAt(0) !== '/') v = '/local/' + v;
+    return 'center / cover no-repeat fixed url("' + v.replace(/"/g, '%22') + '")';
+  }
+  function loadWallpaperOption() {
+    var m = /^\/api\/hassio_ingress\/[^/]+\//.exec(location.pathname);
+    var el = themeSource(), hass = el && el.hass;
+    if (!m || !hass || !hass.callWS || !(hass.user && hass.user.is_admin)) return;
+    var base = m[0], key = 'hb-addon:' + base, hint = window.__hbAddon || '';
+    var call = function (ep) {
+      return hass.callWS({ type: 'supervisor/api', endpoint: ep, method: 'get' });
+    };
+    var ingressOf = function (info) { return String((info && (info.ingress_url || info.ingress_entry)) || ''); };
+    var useInfo = function (info) {
+      var o = (info && info.options) || {};
+      wallOverride = 'wallpaper' in o ? wallCss(o.wallpaper) : null;
+      lastKey = '';
+      apply();
+    };
+    var cached = '';
+    try { cached = sessionStorage.getItem(key) || ''; } catch (e) {}
+    var find = function () {
+      return call('/addons').then(function (r) {
+        var list = (r && r.addons) || r || [], slugs = list.map(function (a) { return a.slug; });
+        if (hint) slugs.sort(function (a, b) {
+          var ha = a === hint || a.slice(-hint.length - 1) === '_' + hint, hb = b === hint || b.slice(-hint.length - 1) === '_' + hint;
+          return (hb ? 1 : 0) - (ha ? 1 : 0);
+        });
+        var i = 0;
+        var next = function () {
+          if (i >= slugs.length || i >= 60) return null;
+          var slug = slugs[i++];
+          return call('/addons/' + slug + '/info').then(function (info) {
+            if (ingressOf(info) && base.indexOf(ingressOf(info).replace(/\/?$/, '/')) === 0) {
+              try { sessionStorage.setItem(key, slug); } catch (e) {}
+              return info;
+            }
+            return next();
+          }, next);
+        };
+        return next();
+      });
+    };
+    (cached ? call('/addons/' + cached + '/info').then(function (info) {
+      return ingressOf(info) && base.indexOf(ingressOf(info).replace(/\/?$/, '/')) === 0 ? info : find();
+    }, find) : find()).then(function (info) { if (info) useInfo(info); }, function () {});
+  }
+
+  /* ---------- shared add-on wallpaper (picked in Photo Hub) ---------- */
+  function loadGlobalWallpaper() {
+    if (!window.fetch) return;
+    fetch('/local/addon-wallpaper/wallpaper.json?t=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var next = d && d.url ? wallCss(d.url) : null;
+        if (next !== globalWall) { globalWall = next; lastKey = ''; apply(); }
+      }, function () {});
+  }
+
+  /* ---------- run now, then follow changes ---------- */
+  function run() { try { processSheets(); } catch (e) {} apply(); }
+  run();
+  var tm = null;
+  function later() { clearTimeout(tm); tm = setTimeout(run, 120); }
+  try {
+    var mo = new HA.MutationObserver(later);
+    mo.observe(HA.document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    mo.observe(themeSource(), { attributes: true, attributeFilter: ['style', 'class'] });
+    if (HA.document.head) mo.observe(HA.document.head, { childList: true, subtree: true, characterData: true });
+    var mq = HA.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', later); else if (mq.addListener) mq.addListener(later);
+  } catch (e) {}
+  try {
+    new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        for (var j = 0; j < list[i].addedNodes.length; j++) {
+          var n = list[i].addedNodes[j];
+          if (n.id === 'hb-style') continue;
+          if (n.tagName === 'STYLE') later();
+          if (n.tagName === 'LINK') n.addEventListener('load', later);
+        }
+      }
+    }).observe(doc.head || root, { childList: true });
+  } catch (e) {}
+  doc.addEventListener('visibilitychange', function () { if (!doc.hidden) { later(); loadGlobalWallpaper(); } });
+  window.addEventListener('load', later);
+  try { loadWallpaperOption(); } catch (e) {}
+  try { loadGlobalWallpaper(); } catch (e) {}
+  window.haThemeBridge = { refresh: function () { lastKey = ''; run(); }, reloadWallpaper: loadGlobalWallpaper };
+})();
+</script>
+<!-- /ha-theme -->
+
+<header><div class="in">
+  <div class="grow">
+    <div class="title">🪩 Party Lights</div>
+    <div class="sub trunc" id="hsub">Loading…</div>
+  </div>
+  <button class="power" id="power" aria-label="Start or end the party"><span>⏻</span></button>
+</div></header>
+
+<main class="wrap">
+  <div class="card now" id="now">
+    <div class="art" id="art">🪩</div>
+    <div class="grow">
+      <div class="small dim trunc" id="np">Party's off</div>
+      <div class="mode trunc" id="modename">Off</div>
+      <div class="sw" id="nowsw"></div>
+    </div>
+  </div>
+  <div class="chips" id="running" style="margin-top:10px"></div>
+  <div id="warn"></div>
+
+  <section id="t-party">
+    <h2>Light mode</h2>
+    <div class="modes" id="modes"></div>
+    <h2>Colors</h2>
+    <div class="hs" id="themes"></div>
+    <div class="card" id="customrow" hidden style="margin-top:8px"><div class="l">My colors</div><div class="row" id="custom" style="flex-wrap:wrap"></div></div>
+    <div class="card" id="teamrow" hidden style="margin-top:8px"><label class="l" for="teamsensor">Team colors from</label><select id="teamsensor"></select></div>
+    <h2>Adjust</h2>
+    <div class="card">
+      <div class="sl"><span>Brightness</span><input type="range" id="bright" min="5" max="100" step="5"><b id="brv"></b></div>
+      <div class="sl"><span>Speed</span><input type="range" id="speed" min="1" max="10"><b id="spv"></b></div>
+      <div class="sl" id="bpmrow"><span>Beat (BPM)</span><input type="range" id="bpm" min="60" max="180"><b id="bpmv"></b></div>
+      <div class="sl" id="shufrow"><span>Shuffle every</span><input type="range" id="shuf" min="1" max="15"><b id="shufv"></b></div>
+    </div>
+    <h2>✨ AI colors</h2>
+    <div class="card">
+      <div class="small dim" style="margin-bottom:10px">Describe a vibe and your AI picks the colors.</div>
+      <input id="vibe" placeholder="80s neon roller rink, beach bonfire…" enterkeyhint="go">
+      <button class="pri" id="aitheme" style="width:100%;margin-top:10px">Make my colors</button>
+    </div>
+  </section>
+
+  <section id="t-games" hidden>
+    <h2>Quick hits</h2>
+    <div class="quick" id="quick"></div>
+    <div class="tiny dim" style="margin:8px 4px 0">Tap to run one. Press and hold for its settings.</div>
+    <h2>Games</h2>
+    <div class="small dim" style="margin:-4px 4px 10px">Flip one on and it runs until you turn it off. Tap a game's name for its settings.</div>
+    <div class="list" id="games"></div>
+    <h2>Who's here</h2>
+    <div class="card"><div id="who" class="small"></div>
+      <label class="l">Leave out of games (pets, people who don't drink…)</label><div id="exclude"></div></div>
+  </section>
+
+  <section id="t-music" hidden>
+    <h2>Music modes</h2>
+    <div class="card">
+      <div class="chips" id="m-prof"></div>
+      <div id="m-profinfo" class="tiny dim" style="margin-top:10px"></div>
+      <div class="row" id="m-profbtns" style="margin-top:10px" hidden><button class="ghost small" id="m-rename">✎ Rename</button><button class="ghost small" id="m-del">🗑 Delete</button></div>
+    </div>
+    <h2 id="m-title">Music sync</h2>
+    <div class="card">
+      <div class="row"><b class="grow" id="ms-sum">…</b><button class="small" id="m-now">Sync now</button></div>
+      <div id="ms-checks" style="margin-top:8px"></div>
+      <div id="ms-last" class="tiny dim" style="margin-top:6px"></div>
+    </div>
+    <h2>Devices</h2>
+    <div class="card">
+      <div class="small dim">Tap ✎ to edit a device, ↑↓ to reorder, the switch to turn one off for music sync. Lights take the cover's colors in this order.</div>
+      <label class="l">Lights to color</label><div id="d-lights"></div>
+      <label class="l">Music players to follow</label><div id="d-players"></div>
+      <div class="tiny dim" style="margin-top:6px">No players listed follows the album-art player below, or whatever is playing.</div>
+    </div>
+    <h2>Settings</h2>
+    <div class="card">
+      <div>
+        <div class="opt"><div class="grow">All lights the same color<div class="tiny dim">The most colorful one from the cover</div></div><label class="sw2"><input type="checkbox" id="m-same"><span></span></label></div>
+        <div class="opt"><div class="grow">Boost dull colors</div><label class="sw2"><input type="checkbox" id="m-sat"><span></span></label></div>
+        <div class="opt"><div class="grow">Sync even when the party is off</div><label class="sw2"><input type="checkbox" id="m-always"><span></span></label></div>
+      </div>
+      <div class="g2"><div><label class="l">Brightness %</label><input type="number" inputmode="numeric" id="m-bri" min="0" max="100" placeholder="0 = leave"></div>
+        <div><label class="l">Fade (sec)</label><input type="number" inputmode="decimal" id="m-tr" min="0" max="10" step="0.5"></div></div>
+      <label class="l">Only sync when this helper…</label><select id="m-cent"></select>
+      <label class="l">…is set to</label><select id="m-cstate"></select>
+      <button class="pri" id="m-save" style="width:100%;margin-top:16px">Save</button>
+    </div>
+    <h2>Advanced</h2>
+    <div class="card">
+      <div class="opt"><div class="grow">Put lights back when the music stops<div class="tiny dim">Like reset_lights_after in media_lights_sync</div></div><label class="sw2"><input type="checkbox" id="m-reset"><span></span></label></div>
+      <label class="l">How colors are picked from the cover</label>
+      <select id="m-quant"><option value="">Fast octree (default)</option><option value="MedianCut">Median cut</option><option value="MaxCoverage">Max coverage</option><option value="libimagequant">libimagequant (if available)</option></select>
+      <label class="l">Only sync when this template is true (optional)</label>
+      <textarea id="m-tpl" rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="{{ is_state('input_boolean.movie_mode', 'off') }}"></textarea>
+      <div class="tiny dim" style="margin-top:6px">Replaces the helper above when filled in.</div>
+      <div class="opt" style="margin-top:6px"><div class="grow">Check HTTPS certificates of cover links<div class="tiny dim">Turn off for self-signed certificates</div></div><label class="sw2"><input type="checkbox" id="m-verify"><span></span></label></div>
+      <label class="l">Home Assistant URL for relative cover links (optional)</label><input id="m-haurl" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://homeassistant.local:8123">
+      <button class="pri" id="m-adv-save" style="width:100%;margin-top:16px">Save</button>
+    </div>
+    <h2>Import from AppDaemon</h2>
+    <div class="card">
+      <div class="small dim">Paste your <code>media_lights_sync</code> block from <code>apps.yaml</code> and its lights, players and options fill in the mode picked above. Paste several blocks and each becomes its own mode.</div>
+      <textarea id="i-yaml" rows="9" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:10px;font-family:ui-monospace,Menlo,monospace" placeholder="media_lights_sync:&#10;  module: media_lights_sync&#10;  class: MediaLightsSync&#10;  media_player: media_player.living_room&#10;  lights:&#10;    - light.lamp_left&#10;    - light.lamp_right"></textarea>
+      <button class="pri" id="i-go" style="width:100%;margin-top:12px">Import</button>
+      <div id="i-out" class="tiny" style="margin-top:8px"></div>
+    </div>
+    <h2>Album art sensor</h2>
+    <div class="card">
+      <div class="small dim">A sensor with how bright the cover is, its main color and the best text color, for dashboards.</div>
+      <div class="opt" style="margin-top:6px"><div class="grow">Make the sensor</div><label class="sw2"><input type="checkbox" id="a-on"><span></span></label></div>
+      <label class="l">From this player</label><select id="a-player"></select>
+      <label class="l">Entity ID</label><input id="a-eid" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div id="a-now" class="tiny dim" style="margin-top:8px"></div>
+      <button class="pri" id="a-save" style="width:100%;margin-top:14px">Save</button>
+    </div>
+  </section>
+
+  <section id="t-setup" hidden>
+    <h2>Party lights</h2>
+    <div class="card">
+      <div id="s-lights"></div>
+      <div class="opt" style="margin-top:6px"><div class="grow">Put lights back when the party ends</div><label class="sw2"><input type="checkbox" id="s-restore"><span></span></label></div>
+      <label class="l">Fastest change (seconds). Raise it for slow bulbs</label><input type="number" inputmode="decimal" id="s-limit" min="0.2" max="5" step="0.1">
+    </div>
+    <h2>Announcements</h2>
+    <div class="card">
+      <label class="l">Voice</label><select id="s-tts"></select>
+      <label class="l">Speakers</label><div id="s-speakers"></div>
+      <label class="l">Language (optional)</label><input id="s-lang" placeholder="en-US" autocapitalize="off">
+      <div class="row" style="margin-top:14px"><button class="pri grow" id="s-save">Save</button><button class="ghost" id="s-test">🔊 Test</button></div>
+    </div>
+    <h2>Control it from a dashboard</h2>
+    <div class="card">
+      <div class="small">The easiest way: one dropdown with every light mode. Put it on a dashboard or use it in automations. <b>Off</b> ends the party.</div>
+      <div id="h-info" class="small" style="margin-top:10px"></div>
+      <button class="pri" id="h-create" style="width:100%;margin-top:12px">➕ Make the dropdown for me</button>
+      <label class="l">…or use a dropdown you already have</label><select id="h-ent"></select>
+      <label class="l">Modes in the dropdown <span id="dd-count" class="dim"></span></label>
+      <div class="small">Fewer choices are quicker to pick from. <b>Off</b> is always there. This changes the dropdown above and <code>select.party_effect</code>.</div>
+      <div id="dd-modes" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:10px"><button class="ghost grow" id="dd-short">Short list</button><button class="ghost grow" id="dd-all">All modes</button></div>
+    </div>
+    <h2>Home Assistant entities</h2>
+    <div class="card ents" id="ents"></div>
+    <h2>From automations</h2>
+    <div class="card small">Send a command with <code>hassio.addon_stdin</code>: <code>off</code>, a mode (<code>disco</code>, <code>rainbow wave</code>), <code>party on</code>, or <code>game trivia on</code>.
+      <pre id="stdin-ex"></pre></div>
+    <h2>Activity</h2>
+    <div class="card"><div id="log" class="tiny dim" style="max-height:260px;overflow:auto"></div></div>
+  </section>
+</main>
+
+<nav><div class="in">
+  <button data-t="party" class="on"><span class="ic">🪩</span>Party</button>
+  <button data-t="games"><span class="ic">🎲</span>Games</button>
+  <button data-t="music"><span class="ic">🎵</span>Music</button>
+  <button data-t="setup"><span class="ic">⚙️</span>Setup</button>
+</div></nav>
+
+<div class="shade" id="shade"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetbody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let curKey = "music", profSig = "", effSig = "";
+let S = null, ENTS = {}, tab = "party", built = false, formsBuilt = false;
+const mcfg = () => curKey === "music" ? S.settings.music : (((S.settings.profiles || {})[curKey.split(":")[1]] || {}).music || S.settings.music);
+const focused = el => el === document.activeElement;
+const setv = (el, v) => { if (!el || focused(el)) return; if (el.type === "checkbox") el.checked = !!v; else el.value = v == null ? "" : v; };
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 2400); }
+function buzz() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} }
+async function post(path, body) {
+  try { const r = await fetch("api/" + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); return await r.json(); }
+  catch (e) { return {ok: false, error: e.message}; }
+}
+const act = (action, extra) => post("action", Object.assign({action}, extra || {})).then(r => { if (r.state) { S = r.state; draw(); } if (r.ok === false && r.error) toast("⚠️ " + r.error); return r; });
+const route = p => (curKey !== "music" && p.music && Object.keys(p).length === 1) ? {profiles: {[curKey.split(":")[1]]: {music: p.music}}} : p;   // the Music tab edits the mode picked at its top
+const save = patch => post("settings", route(patch)).then(r => { if (r && r.settings) { S = r; draw(); } return r; });
+const name = id => { for (const d in ENTS) { const e = ENTS[d].find(x => x.id === id); if (e) return e.name; } return id; };
+const opts = (doms, cur, blank) => (blank != null ? '<option value="">' + esc(blank) + "</option>" : "") +
+  [].concat(doms).flatMap(d => ENTS[d] || []).map(e => '<option value="' + esc(e.id) + '"' + (e.id === cur ? " selected" : "") + ">" + esc(e.name) + "</option>").join("");
+const sw = cols => (cols || []).map(c => '<i style="background:' + esc(c) + '"></i>').join("");
+const rangeFill = el => el.style.setProperty("--p", ((el.value - el.min) / (el.max - el.min) * 100) + "%");
+
+function picker(el, domains, list, onChange, hint) {
+  const draw = () => {
+    const pool = domains.flatMap(d => ENTS[d] || []);
+    el.innerHTML = '<div class="chips">' + list.map((id, i) => '<span class="chip">' + esc(name(id)) + '<button data-i="' + i + '" aria-label="Remove">×</button></span>').join("") + "</div>" +
+      '<select style="margin-top:8px"><option value="">+ Add ' + esc(hint || "") + "</option>" + pool.filter(e => !list.includes(e.id)).map(e => '<option value="' + esc(e.id) + '">' + esc(e.name) + "</option>").join("") + "</select>";
+    el.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => { list.splice(+b.dataset.i, 1); draw(); onChange(list); });
+    el.querySelector("select").onchange = e => { if (e.target.value) { list.push(e.target.value); draw(); onChange(list); } };
+  };
+  draw();
+}
+
+function openSheet(html, bind) {
+  $("#sheetbody").innerHTML = html; if (bind) bind($("#sheetbody"));
+  $("#shade").classList.add("open"); $("#sheet").classList.add("open"); document.body.style.overflow = "hidden";
+}
+function closeSheet() { $("#shade").classList.remove("open"); $("#sheet").classList.remove("open"); document.body.style.overflow = ""; }
+$("#shade").onclick = closeSheet;
+(() => { let y0 = null; const s = $("#sheet");
+  s.addEventListener("touchstart", e => { y0 = s.scrollTop <= 0 ? e.touches[0].clientY : null; }, {passive: true});
+  s.addEventListener("touchmove", e => { if (y0 != null && e.touches[0].clientY - y0 > 70) { y0 = null; closeSheet(); } }, {passive: true}); })();
+
+const N = "num", T = "text", C = "check", MP = "mp", TH = "theme", TM = "time", LS = "lines";
+const GF = {
+  power_hour: ["Every minute the lights flash and it calls out \"Drink!\".", [["power_hour.minutes", "Minutes", N], ["power_hour.phrase", "What it says", T], ["power_hour.announce", "Say it out loud", C], ["power_hour.next_track", "Skip to the next song each minute on", MP]]],
+  shots: ["Every few minutes it picks someone who's home to take a shot.", [["shots.min_minutes", "At least (min)", N], ["shots.max_minutes", "At most (min)", N], ["shots.phrases", "Lines, one per line ({name} = who)", LS]]],
+  countdown: ["Counts down to a time, then goes wild.", [["countdown.time", "Time", TM], ["countdown.theme", "Colors after", TH], ["countdown.message", "What it says at zero", T], ["countdown.announce_minute", "Announce the last minute", C]]],
+  hype: ["Your AI talks over the speakers like a DJ.", [["hype.every_minutes", "Every (min)", N], ["hype.style", "Style", T]]],
+  freeze: ["Lights go ice blue and it yells Freeze! Anyone who moves is out.", [["freeze.min_seconds", "Dance at least (sec)", N], ["freeze.max_seconds", "Dance at most (sec)", N], ["freeze.freeze_seconds", "Freeze for (sec)", N], ["freeze.pause_music", "Pause this player on freeze", MP]]],
+  red_green: ["Green means move, red means stop.", [["red_green.min_seconds", "Green at least (sec)", N], ["red_green.max_seconds", "Green at most (sec)", N]]],
+  never: ["Reads a Never have I ever every few minutes.", [["prompts.every_minutes", "Every (min)", N], ["prompts.use_ai", "Let the AI write new ones", C]]],
+  truth_dare: ["Picks someone who's home: truth or dare.", [["prompts.every_minutes", "Every (min)", N], ["prompts.use_ai", "Let the AI write new ones", C]]],
+  trivia: ["Asks a question, waits, then reads the answer.", [["trivia.every_minutes", "Every (min)", N], ["trivia.answer_after", "Answer after (sec)", N], ["trivia.topic", "Topic (optional)", T], ["trivia.use_ai", "AI questions", C]]],
+  name_tune: ["First to shout the artist of the song that's playing wins.", [["name_tune.every_minutes", "Every (min)", N], ["name_tune.seconds", "Guessing time (sec)", N], ["name_tune.player", "Player", MP]]],
+  rules: ["Adds a new house rule every so often.", [["rules.every_minutes", "Every (min)", N], ["rules.use_ai", "AI rules", C]]],
+  welcome: ["Flashes and says hi when someone gets home.", [["welcome.message", "Greeting ({name} = who)", T], ["welcome.use_ai", "AI greeting", C]]],
+  last_call: ["Warns before closing time, dims, then ends the party.", [["last_call.time", "Closing time", TM], ["last_call.minutes_warning", "Warn this many minutes before", N], ["last_call.end_party", "End the party at closing", C]]],
+  hot_potato: ["Lights tick faster and faster… boom.", [["hot_potato.min_seconds", "At least (sec)", N], ["hot_potato.max_seconds", "At most (sec)", N]]],
+  roulette: ["Spins across the lights and lands on one.", []],
+  cheers: ["Gold flash and a toast.", [["cheers.message", "What it says", T]]],
+  dance_battle: ["Two people face off, each gets their own color.", [["dance_battle.seconds", "Seconds each", N]]],
+  birthday: ["Party colors and a birthday shout-out.", [["birthday.name", "Name", T], ["birthday.message", "Message ({name})", T]]],
+  flash: ["A quick flash of the party colors.", []], drop: ["Dim, build up, then the drop.", []], blackout: ["Everything dark for a moment.", []],
+};
+const getp = p => p.split(".").reduce((o, k) => (o || {})[k], S.settings);
+const patchOf = (p, v) => { const [a, b] = p.split("."); return {[a]: {[b]: v}}; };
+
+function gameSheet(k) {
+  const g = S.games[k], [desc, fields] = GF[k] || ["", []], run = S.running.includes(k);
+  const f = fields.map(([p, lab, ty]) => {
+    const v = getp(p);
+    if (ty === C) return '<div class="opt"><div class="grow">' + esc(lab) + '</div><label class="sw2"><input type="checkbox" data-p="' + p + '" data-ty="' + ty + '"' + (v ? " checked" : "") + "><span></span></label></div>";
+    let input;
+    if (ty === MP) input = '<select data-p="' + p + '" data-ty="' + ty + '">' + opts("media_player", v, "(none)") + "</select>";
+    else if (ty === TH) input = '<select data-p="' + p + '" data-ty="' + ty + '">' + Object.entries(S.themes).map(([t, n]) => '<option value="' + t + '"' + (t === v ? " selected" : "") + ">" + esc(n) + "</option>").join("") + "</select>";
+    else if (ty === LS) input = '<textarea data-p="' + p + '" data-ty="' + ty + '">' + esc((v || []).join("\n")) + "</textarea>";
+    else input = '<input data-p="' + p + '" data-ty="' + ty + '" value="' + esc(v) + '" ' + (ty === N ? 'type="number" inputmode="numeric" min="0"' : ty === TM ? 'type="time"' : 'type="text"') + ">";
+    return '<label class="l">' + esc(lab) + "</label>" + input;
+  }).join("");
+  const btn = g.kind === "once" ? '<button class="pri" id="sh-go" style="width:100%;margin-top:16px">' + g.icon + " Go!</button>"
+    : '<button class="' + (run ? "ghost" : "pri") + '" id="sh-go" style="width:100%;margin-top:16px">' + (run ? "Stop" : "▶ Start") + "</button>";
+  openSheet('<div class="row"><div style="font-size:40px">' + g.icon + '</div><div class="grow"><div class="title">' + esc(g.name) + '</div><div class="small dim">' + esc(desc) + "</div></div></div>" +
+    (f ? '<div style="margin-top:6px">' + f + "</div>" : "") + btn + (f ? '<div class="tiny dim" style="text-align:center;margin-top:10px">Settings save as you change them.</div>' : ""),
+    root => {
+      root.querySelectorAll("[data-p]").forEach(el => el.onchange = () => {
+        let v = el.type === "checkbox" ? el.checked : el.value;
+        if (el.dataset.ty === N) v = +v || 0;
+        if (el.dataset.ty === LS) v = v.split("\n").map(x => x.trim()).filter(Boolean);
+        save(patchOf(el.dataset.p, v)).then(() => toast("Saved"));
+      });
+      root.querySelector("#sh-go").onclick = () => { buzz(); closeSheet(); act("game", {game: k, on: g.kind === "once" ? true : !run}).then(r => r.ok !== false && toast(g.icon + " " + g.name + (g.kind === "once" ? "!" : run ? " stopped" : " started"))); };
+    });
+}
+
+function drawProfiles() {
+  const keys = Object.keys(S.effects).filter(k => k === "music" || k.startsWith("music:"));
+  if (!keys.includes(curKey)) { curKey = "music"; formsBuilt = false; devSig = ""; }
+  const sig = JSON.stringify([keys.map(k => [k, S.effects[k], S.effect_icons[k]]), curKey, S.on && S.settings.show.effect]);
+  $("#m-title").textContent = (S.effect_icons[curKey] || "🎵") + " " + (S.effects[curKey] || "Music sync");
+  if (sig === profSig) return;
+  profSig = sig;
+  $("#m-prof").innerHTML = keys.map(k => '<button class="small ' + (k === curKey ? "pri" : "ghost") + '" data-k="' + esc(k) + '">' + esc((S.effect_icons[k] || "🎵") + " " + S.effects[k]) + (S.on && S.settings.show.effect === k ? " ●" : "") + "</button>").join("") +
+    '<button class="small ghost" data-new="1">+ New mode</button>';
+  $("#m-profinfo").textContent = "Each mode has its own lights, players and settings below. Pick “" + (S.effects[curKey] || "Music sync") + "” in the light mode list to run it.";
+  $("#m-profbtns").hidden = curKey === "music";
+}
+$("#m-prof").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.new) return newModeSheet();
+  buzz(); curKey = b.dataset.k; formsBuilt = false; devSig = ""; profSig = ""; draw();
+};
+function modeFields(name, icon) {
+  return '<label class="l">Name</label><input id="nm-name" maxlength="40" autocapitalize="words" value="' + esc(name) + '" placeholder="Movie night">' +
+    '<label class="l">Icon (an emoji)</label><input id="nm-icon" maxlength="4" value="' + esc(icon) + '">';
+}
+function newModeSheet() {
+  const cur = S.effects[curKey] || "Music sync";
+  openSheet('<div class="title">New music mode</div><div class="small dim" style="margin-top:4px">Name it anything, like Movie or Dinner. It joins the light mode list on the Party tab, the dashboard dropdown and MQTT.</div>' +
+    modeFields("", "🎵") +
+    '<button class="pri" id="nm-copy" style="width:100%;margin-top:16px">Start as a copy of ' + esc(cur) + '</button><button class="ghost" id="nm-blank" style="width:100%;margin-top:8px">Start blank</button>',
+    root => {
+      const go = async copy => {
+        const name = root.querySelector("#nm-name").value.trim(); if (!name) return toast("Give it a name");
+        const r = await act("profile_add", {name, icon: root.querySelector("#nm-icon").value.trim(), copy_from: copy ? curKey : null});
+        if (r.ok) { curKey = r.key; closeSheet(); formsBuilt = false; devSig = ""; profSig = ""; draw(); toast("✅ " + name + " added"); }
+      };
+      root.querySelector("#nm-copy").onclick = () => go(true);
+      root.querySelector("#nm-blank").onclick = () => go(false);
+    });
+}
+$("#m-rename").onclick = () => {
+  const key = curKey;
+  openSheet('<div class="title">Rename</div>' + modeFields(S.effects[key] || "", S.effect_icons[key] || "🎵") + '<button class="pri" id="nm-save" style="width:100%;margin-top:16px">Save</button>', root => {
+    root.querySelector("#nm-save").onclick = async () => {
+      const r = await act("profile_rename", {key, name: root.querySelector("#nm-name").value, icon: root.querySelector("#nm-icon").value});
+      if (r.ok) { closeSheet(); profSig = ""; draw(); toast("Saved"); }
+    };
+  });
+};
+$("#m-del").onclick = () => {
+  const key = curKey, nm = S.effects[key] || "this mode";
+  openSheet('<div class="title">Delete “' + esc(nm) + '”?</div><div class="small dim" style="margin-top:4px">Its lights, players and settings are removed. If it\'s running, the party switches to Music sync.</div>' +
+    '<button class="pri" id="nm-del" style="width:100%;margin-top:16px">Delete</button><button class="ghost" id="nm-no" style="width:100%;margin-top:8px">Keep it</button>', root => {
+    root.querySelector("#nm-no").onclick = closeSheet;
+    root.querySelector("#nm-del").onclick = async () => {
+      const r = await act("profile_delete", {key});
+      if (r.ok) { closeSheet(); curKey = "music"; formsBuilt = false; devSig = ""; profSig = ""; draw(); toast("Deleted"); }
+    };
+  });
+};
+
+let devSig = "";
+function drawDevices() {
+  const m = mcfg(), ents = [].concat(ENTS.light || [], ENTS.media_player || []);
+  const sig = JSON.stringify([curKey, m.lights, m.media_players, m.devices, S.settings.lights, ents.map(e => e.id + e.name + e.state)]);
+  if (sig === devSig || !Object.keys(ENTS).length) return;
+  devSig = sig;
+  const dv = id => Object.assign({enabled: true, slot: 0, brightness: 0, transition: -1}, (m.devices || {})[id]);
+  const row = (kind, id, i, n) => {
+    const d = dv(id), e = ents.find(x => x.id === id), bits = [];
+    if (kind === "light") { bits.push(d.slot ? "Color " + d.slot : "Auto color"); if (d.brightness) bits.push(d.brightness + "%"); if (d.transition >= 0) bits.push(d.transition + "s fade"); }
+    else bits.push(e ? e.state : "not found");
+    return '<div class="dev' + (d.enabled ? "" : " off") + '" data-k="' + kind + '" data-id="' + esc(id) + '" data-i="' + i + '"><div class="grow"><div class="dn">' + esc(name(id)) + '</div><div class="tiny dim">' + esc(bits.join(" · ")) + "</div></div>" +
+      (kind === "light" ? '<button class="ghost" data-a="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button class="ghost" data-a="down" aria-label="Move down"' + (i < n - 1 ? "" : " disabled") + ">↓</button>" : "") +
+      '<button class="ghost" data-a="edit" aria-label="Edit">✎</button><label class="sw2"><input type="checkbox" data-a="en"' + (d.enabled ? " checked" : "") + "><span></span></label></div>";
+  };
+  const block = (el, kind, list, dom, hint, empty) => {
+    const pool = (ENTS[dom] || []).filter(e => !list.includes(e.id));
+    el.innerHTML = (list.length ? list.map((id, i) => row(kind, id, i, list.length)).join("") : '<div class="small dim" style="padding:6px 0">' + empty + "</div>") +
+      '<select data-a="add" style="margin-top:10px"><option value="">+ Add ' + hint + "</option>" + pool.map(e => '<option value="' + esc(e.id) + '">' + esc(e.name) + "</option>").join("") + "</select>" +
+      (kind === "light" && !list.length && S.settings.lights.length ? '<button class="ghost" data-a="fromsetup" style="width:100%;margin-top:8px">Use the party lights from Setup</button>' : "");
+    el.onchange = ev => {
+      const t = ev.target, a = t.dataset.a, r = t.closest(".dev");
+      if (a === "add" && t.value) { const nl = [...list, t.value]; save({music: {[kind === "light" ? "lights" : "media_players"]: nl}}).then(() => { toast("Added"); if (kind !== "light") act("music_now"); }); }
+      if (a === "en" && r) save({music: {devices: {[r.dataset.id]: {enabled: t.checked}}}}).then(() => { toast(t.checked ? "On for music sync" : "Off for music sync"); act("music_now"); });
+    };
+    el.onclick = ev => {
+      const b = ev.target.closest("button[data-a]"); if (!b) return;
+      const a = b.dataset.a, r = b.closest(".dev");
+      if (a === "fromsetup") return save({music: {lights: [...S.settings.lights]}}).then(() => toast("Added your party lights"));
+      if (!r) return;
+      const i = +r.dataset.i, nl = [...list];
+      if (a === "edit") devSheet(kind, r.dataset.id);
+      if ((a === "up" && i > 0) || (a === "down" && i < nl.length - 1)) { const j = a === "up" ? i - 1 : i + 1; [nl[i], nl[j]] = [nl[j], nl[i]]; buzz(); save({music: {lights: nl}}).then(() => act("music_now")); }
+    };
+  };
+  const keepFocus = ["d-lights", "d-players"].some(id => $("#" + id).contains(document.activeElement));
+  if (keepFocus) { devSig = ""; return; }
+  block($("#d-lights"), "light", [...m.lights], "light", "a light", "No lights listed. Music sync uses the party lights from Setup.");
+  block($("#d-players"), "player", [...m.media_players], "media_player", "a player", "No players listed.");
+}
+function devSheet(kind, id) {
+  const m = mcfg(), isL = kind === "light";
+  const d = Object.assign({enabled: true, slot: 0, brightness: 0, transition: -1}, (m.devices || {})[id]);
+  const n = Math.max(3, Math.min(8, m.lights.length));
+  const slots = '<option value="0"' + (d.slot ? "" : " selected") + ">Auto (by order)</option>" + Array.from({length: n}, (_, k) => '<option value="' + (k + 1) + '"' + (d.slot === k + 1 ? " selected" : "") + ">Color " + (k + 1) + "</option>").join("");
+  openSheet('<div class="title">' + (isL ? "💡 " : "🎵 ") + esc(name(id)) + '</div><div class="tiny dim" style="margin-top:2px"><code>' + esc(id) + "</code></div>" +
+    '<div class="opt" style="margin-top:8px"><div class="grow">Use for music sync</div><label class="sw2"><input type="checkbox" id="d-en"' + (d.enabled ? " checked" : "") + "><span></span></label></div>" +
+    (isL ? '<label class="l">Which color from the cover</label><select id="d-slot">' + slots + "</select>" +
+      '<div class="g2"><div><label class="l">Brightness %</label><input type="number" inputmode="numeric" id="d-bri" min="0" max="100" value="' + (d.brightness || "") + '" placeholder="Same as Music"></div>' +
+      '<div><label class="l">Fade (sec)</label><input type="number" inputmode="decimal" id="d-tr" min="0" max="10" step="0.5" value="' + (d.transition >= 0 ? d.transition : "") + '" placeholder="Same as Music"></div></div>' : "") +
+    '<button class="pri" id="d-save" style="width:100%;margin-top:16px">Save</button><button class="ghost" id="d-rm" style="width:100%;margin-top:8px">Remove from music sync</button>',
+    root => {
+      root.querySelector("#d-save").onclick = async () => {
+        const v = {enabled: root.querySelector("#d-en").checked};
+        if (isL) { v.slot = +root.querySelector("#d-slot").value || 0; v.brightness = Math.max(0, Math.min(100, +root.querySelector("#d-bri").value || 0)); const t = root.querySelector("#d-tr").value; v.transition = t === "" ? -1 : Math.max(0, +t || 0); }
+        await save({music: {devices: {[id]: v}}}); closeSheet(); toast("Saved"); act("music_now");
+      };
+      root.querySelector("#d-rm").onclick = async () => {
+        const key = isL ? "lights" : "media_players";
+        await save({music: {[key]: m[key].filter(x => x !== id)}}); closeSheet(); toast("Removed"); act("music_now");
+      };
+    });
+}
+
+function buildModes() {
+  $("#modes").innerHTML = Object.entries(S.effects).map(([k, v]) => '<button class="m' + (k === "off" ? " off" : "") + '" data-e="' + k + '"><span class="ic">' + (S.effect_icons[k] || "💡") + "</span>" + esc(v) + "</button>").join("");
+  $$("#modes button").forEach(b => b.onclick = () => { buzz(); act("effect", {effect: b.dataset.e}).then(() => toast((S.effect_icons[b.dataset.e] || "") + " " + S.effects[b.dataset.e])); });
+}
+function buildStatic() {
+  const games = Object.entries(S.games);
+  $("#quick").innerHTML = games.filter(([, g]) => g.kind === "once").map(([k, g]) => '<button data-q="' + k + '"><span class="ic">' + g.icon + "</span>" + esc(g.name) + "</button>").join("");
+  $$("#quick button").forEach(b => {
+    let t, held = false;
+    b.onclick = () => { if (held) { held = false; return; } buzz(); act("game", {game: b.dataset.q}).then(r => r.ok !== false && toast(S.games[b.dataset.q].icon + " " + S.games[b.dataset.q].name + "!")); };
+    b.oncontextmenu = e => { e.preventDefault(); held = true; gameSheet(b.dataset.q); };
+    b.addEventListener("touchstart", () => { held = false; t = setTimeout(() => { held = true; gameSheet(b.dataset.q); }, 550); }, {passive: true});
+    ["touchend", "touchmove", "touchcancel"].forEach(ev => b.addEventListener(ev, () => clearTimeout(t), {passive: true}));
+  });
+  $("#games").innerHTML = games.filter(([, g]) => g.kind === "loop").map(([k, g]) => '<div class="li" data-g="' + k + '"><div class="ic" data-open="' + k + '">' + g.icon + '</div><div class="grow" data-open="' + k + '"><div>' + esc(g.name) +
+    ' <span class="dim">›</span></div><div class="st trunc" id="gs-' + k + '"></div></div><label class="sw2"><input type="checkbox" data-sw="' + k + '" aria-label="' + esc(g.name) + '"><span></span></label></div>').join("");
+  $$("#games [data-open]").forEach(el => el.onclick = () => gameSheet(el.dataset.open));
+  $$("#games [data-sw]").forEach(el => el.onchange = () => { buzz(); const k = el.dataset.sw; act("game", {game: k, on: el.checked}).then(r => r.ok !== false && toast(S.games[k].icon + " " + S.games[k].name + (el.checked ? " started" : " stopped"))); });
+}
+
+function drawTop() {
+  const s = S.settings.show, a = S.art || {}, eff = S.sports ? "sports" : S.on ? s.effect : "off";
+  $("#power").classList.toggle("on", S.on);
+  $("#hsub").textContent = !S.ha_ok ? "Can't reach Home Assistant" : S.sports ? "Sports mode · lights follow your team" : S.on ? "Party's on · " + S.effects[eff] : "Party's off · tap ⏻ to start";
+  $("#np").textContent = a.title ? "♪ " + a.title : (S.sports ? "Sports mode" : S.on ? "Party's on" : "Party's off");
+  $("#modename").textContent = (S.effect_icons[eff] || "") + " " + (S.effects[eff] || eff) + (eff === "shuffle" && S.extras.shuffle ? " · " + S.extras.shuffle : "");
+  $("#nowsw").innerHTML = sw(eff.startsWith("music") ? a.palette : S.palettes[s.theme]);
+  const art = $("#art");
+  if (a.url) { if (art.dataset.u !== a.url) { art.innerHTML = '<img class="art" alt="" src="' + esc(a.url) + '" onerror="this.parentNode.textContent=\'🎵\'">'; art.dataset.u = a.url; } }
+  else if (art.dataset.u !== "") { art.innerHTML = "🪩"; art.dataset.u = ""; }
+  $("#running").innerHTML = S.running.filter(k => S.games[k]).map(k => '<span class="chip run">' + S.games[k].icon + " " + esc(S.games[k].name) + "</span>").join("");
+  let w = "";
+  if (S.ha_ok && !S.settings.lights.length && !S.settings.music.lights.length) w = '<div class="banner">👋 First pick your party lights in <b>Setup</b>.</div>';
+  else if (S.on && eff.startsWith("music") && !((S.music_statuses || {})[eff] || S.music_status).ok) w = '<div class="banner">🎵 ' + esc(S.effects[eff] || "Music sync") + ' isn\'t running: ' + esc(((S.music_statuses || {})[eff] || S.music_status).summary) + ". Check the <b>Music</b> tab.</div>";
+  $("#warn").innerHTML = w;
+}
+function drawParty() {
+  const s = S.settings.show, cur = S.sports ? "sports" : S.on ? s.effect : "off";
+  $$("#modes button").forEach(b => b.classList.toggle("on", b.dataset.e === cur));
+  [["bright", "brv", s.brightness, "%"], ["speed", "spv", s.speed, ""], ["bpm", "bpmv", s.bpm, ""], ["shuf", "shufv", S.settings.shuffle_minutes, " min"]].forEach(([id, lab, v, u]) => {
+    const el = $("#" + id); setv(el, v); rangeFill(el); $("#" + lab).textContent = el.value + u; });
+  $("#bpmrow").hidden = !["pulse", "heartbeat"].includes(s.effect);
+  $("#shufrow").hidden = s.effect !== "shuffle";
+  const tk = JSON.stringify([s.theme, S.palettes, S.settings.ai_theme.name]);
+  if ($("#themes").dataset.k !== tk) {
+    $("#themes").dataset.k = tk;
+    $("#themes").innerHTML = Object.entries(S.themes).map(([k, v]) => '<button class="th' + (s.theme === k ? " on" : "") + '" data-th="' + k + '">' + esc(k === "ai" && S.settings.ai_theme.name ? "✨ " + S.settings.ai_theme.name : v) + '<div class="sw">' + sw(S.palettes[k]) + "</div></button>").join("");
+    $$("#themes button").forEach(b => b.onclick = () => { buzz(); save({show: {theme: b.dataset.th}}); });
+  }
+  $("#customrow").hidden = s.theme !== "custom"; $("#teamrow").hidden = s.theme !== "team";
+  if ($("#custom").dataset.v !== JSON.stringify(s.custom)) {
+    $("#custom").dataset.v = JSON.stringify(s.custom);
+    $("#custom").innerHTML = s.custom.map((c, i) => '<input type="color" value="' + esc(c) + '" data-i="' + i + '">').join("") + '<button class="small" id="cadd">＋</button><button class="small" id="crem">－</button>';
+    $$("#custom input").forEach(x => x.onchange = () => { const c = [...s.custom]; c[+x.dataset.i] = x.value; save({show: {custom: c}}); });
+    $("#cadd").onclick = () => save({show: {custom: [...s.custom, "#ffffff"]}});
+    $("#crem").onclick = () => s.custom.length > 1 && save({show: {custom: s.custom.slice(0, -1)}});
+  }
+  if (!focused($("#teamsensor"))) $("#teamsensor").innerHTML = '<option value="">Pick a Team Tracker sensor</option>' + (ENTS.sensor || []).filter(e => /team|score|game/i.test(e.id)).map(e => '<option value="' + esc(e.id) + '"' + (e.id === s.team_sensor ? " selected" : "") + ">" + esc(e.name) + "</option>").join("");
+}
+function drawGames() {
+  $$("#games .li").forEach(row => {
+    const k = row.dataset.g, run = S.running.includes(k);
+    row.classList.toggle("run", run);
+    const swi = row.querySelector("[data-sw]"); if (!focused(swi)) swi.checked = run;
+    $("#gs-" + k).textContent = run ? "● " + (S.extras[k] || "Running") : (GF[k] || [""])[0];
+  });
+  const ppl = S.people_home || [];
+  $("#who").textContent = ppl.length ? "Home now: " + ppl.join(", ") : "Nobody's home yet. Games that call out names use people who are home.";
+}
+function drawMusic() {
+  drawProfiles();
+  const ms = (S.music_statuses || {})[curKey] || S.music_status;
+  $("#ms-sum").textContent = ms.ok ? "🎵 Syncing" : "⚠️ Not syncing";
+  $("#ms-checks").innerHTML = ms.checks.map(c => '<div class="chk"><span class="d ' + (c.ok ? "ok" : "bad") + '">' + (c.ok ? "✓" : "✕") + "</span><span>" + esc(c.text) + "</span></div>").join("");
+  const l = ms.last || {};
+  $("#ms-last").innerHTML = l.time ? "Last synced " + esc(new Date(l.time * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})) + (l.title ? " · " + esc(l.title) : "") +
+    ' <span class="sw" style="display:inline-flex;width:80px;vertical-align:middle;margin:0 0 0 6px">' + sw(l.colors) + "</span>" : "Not synced yet since the add-on started.";
+  const m = mcfg(), a = S.settings.art;
+  setv($("#m-bri"), m.brightness); setv($("#m-tr"), m.transition); setv($("#m-sat"), m.saturate); setv($("#m-same"), m.same_color); setv($("#m-always"), m.always);
+  if (!focused($("#m-cstate")) && !focused($("#m-cent"))) {
+    const st = (ENTS.input_select || []).concat(ENTS.select || []).find(e => e.id === $("#m-cent").value);
+    const options = (st && st.options) || ["on", "off", "playing"];
+    const cur = m.condition_entity === $("#m-cent").value ? (m.condition_state || "") : "";
+    $("#m-cstate").innerHTML = (options.includes(cur) || !cur ? "" : '<option value="' + esc(cur) + '">' + esc(cur) + "</option>") + options.map(o => '<option value="' + esc(o) + '"' + (o === cur ? " selected" : "") + ">" + esc(o) + "</option>").join("");
+  }
+  setv($("#m-reset"), m.reset_after); setv($("#m-quant"), m.quantization || ""); setv($("#m-tpl"), m.condition_template); setv($("#m-verify"), m.verify_cert !== false); setv($("#m-haurl"), m.ha_url);
+  drawDevices();
+  setv($("#a-on"), a.enabled); setv($("#a-eid"), a.entity_id);
+  $("#a-now").textContent = S.art && S.art.brightness != null ? "Now: brightness " + S.art.brightness + " of 255 · main color " + S.art.color : "";
+}
+function drawSetup() {
+  const st = S.settings;
+  setv($("#s-restore"), st.restore); setv($("#s-limit"), st.speed_limit); setv($("#s-lang"), st.announce.language);
+  if (!focused($("#h-ent"))) $("#h-ent").innerHTML = opts(["input_select", "select"], st.mode_entity, "(none)");
+  const dd = new Set(S.dropdown || []);
+  if (!$("#dd-modes").contains(document.activeElement)) {
+    $("#dd-modes").innerHTML = Object.entries(S.effects || {}).map(([k, label]) => '<div class="opt"><div class="grow">' + esc(label) + '</div><label class="sw2"><input type="checkbox" data-dd="' + esc(k) + '"' + (dd.has(k) ? " checked" : "") + (k === "off" ? " disabled" : "") + "><span></span></label></div>").join("");
+  }
+  $("#dd-count").textContent = "(" + dd.size + " of " + Object.keys(S.effects || {}).length + ")";
+  const he = st.mode_entity;
+  $("#h-info").innerHTML = he ? '<span class="pill ok">✓ Linked</span> <code>' + esc(he) + "</code> follows the mode both ways." : "";
+  $("#h-create").hidden = !!he;
+  $("#ents").innerHTML = (S.mqtt ? "" : '<div class="dim">MQTT isn\'t connected, so these aren\'t made. Install the Mosquitto broker add-on, or use the dropdown above.</div>') +
+    [["switch.party_mode", "Party on or off"], ["select.party_effect", "Light mode (Off ends the party)"], ["select.party_theme", "Colors"],
+     ["number.party_brightness", "Brightness"], ["number.party_speed", "Speed"], ["select.party_game", "Start a game (None stops them)"],
+     ["select.party_quick_hit", "Run a quick hit"], ["sensor.party_status", "What's happening now"], [st.art.entity_id || "sensor.music_art_brightness", "Album-art brightness and colors"]]
+      .map(([e, d]) => "<div><code>" + esc(e) + '</code><span class="dim">' + esc(d) + "</span></div>").join("");
+  $("#stdin-ex").textContent = "action: hassio.addon_stdin\ndata:\n  addon: " + (S.slug || "e15fb2fe_party_lights") + "\n  input: disco";
+  $("#log").innerHTML = (S.events || []).map(e => "<div>" + esc(new Date(e.t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})) + " · " + esc(e.text) + "</div>").join("") || "Nothing yet.";
+}
+function buildForms() {
+  const st = S.settings, m = mcfg();
+  devSig = "";
+  picker($("#s-lights"), ["light"], [...st.lights], v => save({lights: v}).then(() => toast("Saved")), "a light");
+  picker($("#s-speakers"), ["media_player"], [...st.announce.speakers], v => save({announce: {speakers: v}}).then(() => toast("Saved")), "a speaker");
+  picker($("#exclude"), ["person"], [...st.people.exclude], v => save({people: {exclude: v}}), "someone");
+  $("#m-cent").innerHTML = opts(["input_select", "select", "input_boolean", "switch", "media_player"], m.condition_entity, "(no condition)");
+  $("#a-player").innerHTML = opts("media_player", st.art.media_player, "(first player that plays)");
+  $("#s-tts").innerHTML = opts("tts", st.announce.tts, "(no announcements)");
+}
+function draw() {
+  if (!S) return;
+  if (!built) { built = true; buildStatic(); }
+  const esig = JSON.stringify([S.effects, S.effect_icons]);
+  if (esig !== effSig) { effSig = esig; buildModes(); }
+  if (!formsBuilt && Object.keys(ENTS).length) { formsBuilt = true; buildForms(); }
+  drawTop(); drawParty(); drawGames(); drawMusic(); drawSetup();
+}
+
+$$("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.t; buzz();
+  $$("nav button").forEach(x => x.classList.toggle("on", x === b));
+  $$("main section").forEach(s => s.hidden = s.id !== "t-" + tab);
+  window.scrollTo({top: 0});
+});
+$("#power").onclick = () => { buzz(); act("party", {on: !S.on}).then(() => toast(S.on ? "🎉 Party on!" : "Party over, lights put back")); };
+let rT;
+[["bright", "brv", v => ({show: {brightness: v}}), "%"], ["speed", "spv", v => ({show: {speed: v}}), ""], ["bpm", "bpmv", v => ({show: {bpm: v}}), ""], ["shuf", "shufv", v => ({shuffle_minutes: v}), " min"]]
+  .forEach(([id, lab, mk, u]) => $("#" + id).oninput = e => { rangeFill(e.target); $("#" + lab).textContent = e.target.value + u; clearTimeout(rT); rT = setTimeout(() => save(mk(+e.target.value)), 300); });
+$("#teamsensor").onchange = e => save({show: {team_sensor: e.target.value}});
+$("#aitheme").onclick = async () => { $("#vibe").blur(); toast("✨ Picking colors…"); const r = await act("ai_theme", {vibe: $("#vibe").value}); if (r.ok) toast("🎨 " + ((r.theme && r.theme.name) || "New colors") + " on"); };
+$("#vibe").onkeydown = e => { if (e.key === "Enter") $("#aitheme").click(); };
+$("#m-cent").onchange = () => { $("#m-cent").blur(); drawMusic(); };
+$("#m-save").onclick = async () => {
+  const m = mcfg();
+  await save({music: {media_players: m.media_players, lights: m.lights, brightness: +$("#m-bri").value || 0, transition: +$("#m-tr").value || 0, saturate: $("#m-sat").checked,
+    same_color: $("#m-same").checked, always: $("#m-always").checked, condition_entity: $("#m-cent").value, condition_state: $("#m-cent").value ? $("#m-cstate").value : ""}});
+  toast("🎵 Music sync saved"); act("music_now");
+};
+$("#m-adv-save").onclick = async () => {
+  await save({music: {reset_after: $("#m-reset").checked, quantization: $("#m-quant").value, condition_template: $("#m-tpl").value.trim(), verify_cert: $("#m-verify").checked, ha_url: $("#m-haurl").value.trim()}});
+  toast("Saved"); act("music_now");
+};
+$("#i-go").onclick = async () => {
+  const text = $("#i-yaml").value.trim(); if (!text) return toast("Paste the app's block first");
+  const r = await act("import_media_sync", {text, key: curKey});
+  $("#i-out").innerHTML = r.ok ? '<span class="pill ok">✓ Imported</span> ' + esc((r.summary || []).join(" · ")) : "";
+  if (r.ok) { if (r.key) curKey = r.key; profSig = ""; $("#i-yaml").value = ""; formsBuilt = false; devSig = ""; draw(); toast("🎵 Imported"); act("music_now"); }
+};
+$("#m-now").onclick = () => { buzz(); act("music_now").then(r => toast(r.ok ? "🎵 Synced to the current song" : "⚠️ " + (r.error || "Couldn't sync"))); };
+$("#a-save").onclick = () => save({art: {enabled: $("#a-on").checked, media_player: $("#a-player").value, entity_id: $("#a-eid").value.trim() || "sensor.music_art_brightness"}}).then(() => toast("Saved"));
+$("#s-restore").onchange = e => save({restore: e.target.checked});
+$("#s-limit").onchange = e => save({speed_limit: Math.max(0.2, +e.target.value || 0.5)});
+$("#s-save").onclick = async () => { await save({announce: {tts: $("#s-tts").value, language: $("#s-lang").value.trim(), speakers: S.settings.announce.speakers}}); toast("Saved"); };
+$("#s-test").onclick = async () => { await $("#s-save").onclick(); const r = await act("say", {text: "Let's get this party started!"}); toast(r.ok ? "🔊 Sent to the speakers" : "⚠️ " + (r.error || "Didn't work")); };
+const ddSave = keys => save({dropdown_modes: keys}).then(() => toast("Dropdown updated"));
+$("#dd-modes").onchange = () => ddSave([...document.querySelectorAll("#dd-modes input[data-dd]:checked")].map(i => i.dataset.dd));
+$("#dd-short").onclick = () => ddSave(S.dropdown_default || []);
+$("#dd-all").onclick = () => ddSave(Object.keys(S.effects || {}));
+$("#h-ent").onchange = e => save({mode_entity: e.target.value}).then(() => toast(e.target.value ? "Linked" : "Unlinked"));
+$("#h-create").onclick = async () => { toast("Making the dropdown…"); const r = await act("create_helper"); if (r.ok) { await loadEnts(); toast("✅ Made " + r.entity); } };
+
+async function loadEnts() { try { ENTS = await (await fetch("api/entities")).json(); } catch (e) { ENTS = {}; } formsBuilt = false; draw(); }
+async function tick() { try { const r = await fetch("api/state"); if (r.ok) { S = await r.json(); draw(); } } catch (e) { /* try again */ } }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+(async () => { await tick(); await loadEnts(); setInterval(() => { if (!document.hidden) tick(); }, 3000); setInterval(loadEnts, 60000); })();
+</script>
+</body>
+</html>
