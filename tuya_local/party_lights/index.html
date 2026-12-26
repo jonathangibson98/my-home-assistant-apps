@@ -1313,7 +1313,7 @@ function drawSetup() {
   const dp = S.display_port, url = "http://" + location.hostname + ":" + dp + "/";
   $("#dispinfo").innerHTML = dp
     ? 'A page with <b>only the Party controls</b> (no settings, no other tabs) is on. In a dashboard add a <b>Webpage</b> card with this address:<pre>type: iframe\nurl: ' + esc(url) + "\naspect_ratio: 150%</pre>Use your Home Assistant's address if that one doesn't open. Anyone on your home network can open it and change the light mode, so only turn it on for a network you trust."
-    : 'Off. To turn it on: open Local Hub, tap <b>Configuration</b>, set <b>Party dashboard port</b> to a free port such as <code>8780</code>, and restart Local Hub. Then this card shows what to paste into a dashboard.';
+    : 'Off. To turn it on: open Local Hub, tap <b>Configuration</b>, find the <b>Network</b> section, type a free port such as <code>8780</code> in <b>Party page for dashboards</b>, save, and restart Local Hub. Then this card shows what to paste into a dashboard.';
   $("#stdin-ex").textContent = "action: hassio.addon_stdin\ndata:\n  addon: " + (S.slug || "e15fb2fe_party_lights") + "\n  input: disco";
   $("#log").innerHTML = (S.events || []).map(e => "<div>" + esc(new Date(e.t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})) + " · " + esc(e.text) + "</div>").join("") || "Nothing yet.";
 }

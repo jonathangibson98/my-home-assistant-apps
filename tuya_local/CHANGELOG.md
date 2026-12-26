@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1
+
+- **The Party page port is now in the Network section** of Local Hub's Configuration (**Party page for dashboards**), not in the options list. Type a free port there to turn the page on, leave it empty to keep it off. An older "Party dashboard port" option you may have set keeps working until you use the Network box.
+
 ## 2.5.0
 
 - **Pick which Party entities Home Assistant gets.** In Party Lights > Setup > Home Assistant entities every entity has a switch. Untick one and it is removed from Home Assistant; tick it again and it comes back. Includes the album-art sensor.

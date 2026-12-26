@@ -483,7 +483,7 @@ The third section at the top of Local Hub. **Birthdays & Deaths** makes two list
 ## Party Lights: entities and the dashboard page
 
 - **Entities**: Party Lights > Setup > Home Assistant entities has a switch for each entity. Only ticked ones exist in Home Assistant.
-- **Party page for a dashboard**: set **Party dashboard port** in Local Hub's Configuration (for example `8780`) and restart. Then add a Webpage card to a dashboard:
+- **Party page for a dashboard**: open Local Hub > Configuration > **Network**, type a free port (for example `8780`) in **Party page for dashboards**, save and restart. Then add a Webpage card to a dashboard:
 
 ```yaml
 type: iframe
