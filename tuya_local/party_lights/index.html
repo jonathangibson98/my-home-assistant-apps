@@ -1366,12 +1366,19 @@ async function copyText(t) {
 $("#dispinfo").onclick = async e => {
   if (e.target.closest("#dcopy")) { toast((await copyText(window.DCARD)) ? "Copied" : "Couldn't copy: press and hold the text to copy it"); return; }
   if (!e.target.closest("#dsend")) return;
-  if (!HOST.ai_builder) { toast("Couldn't find the AI Builder add-on. Is it installed?"); return; }
   try {
     localStorage.setItem("aib_card_yaml", JSON.stringify({name: "Party controls", yaml: window.DCARD, t: Date.now()}));
     localStorage.setItem("aib_tab", "cards"); localStorage.setItem("aib_last", JSON.stringify({build: "cards"}));
   } catch (err) { toast("This page can't pass it on. Use Copy instead."); return; }
-  const path = "/hassio/ingress/" + HOST.ai_builder;
+  /* find the AI Builder page: Home Assistant's own list of side panels knows it, and needs no extra permission */
+  let path = "";
+  try {
+    const panels = window.top.document.querySelector("home-assistant").hass.panels || {};
+    const p = Object.values(panels).find(x => /ai builder/i.test((x.title || "") + " " + (x.url_path || "")) || /ai_builder/i.test(x.url_path || ""));
+    if (p && p.url_path) path = "/" + p.url_path;
+  } catch (err) { /* not reachable from here */ }
+  if (!path && HOST.ai_builder) path = "/hassio/ingress/" + HOST.ai_builder;
+  if (!path) { toast("Couldn't open AI Builder by itself. Open it and go to Build > Cards: the card is waiting there."); return; }
   try { window.top.history.pushState(null, "", path); window.top.dispatchEvent(new CustomEvent("location-changed")); }
   catch (err) { toast("Open AI Builder > Build > Cards. The card is waiting there."); }
 };
