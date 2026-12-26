@@ -1,4 +1,4 @@
-# Local Devices: Documentation
+# Local Hub: Documentation
 
 ## What you need
 
@@ -26,6 +26,27 @@ Open the device and tap **Check connection**. It tests, in order: is the device 
 | "The device does not answer" | Unplugged, weak Wi-Fi, or a new IP address. | Find tab → **Scan now**. Give the device a fixed IP in your router. |
 
 The add-on tries every protocol version by itself and remembers the one that works.
+
+## Bluetooth lights (Lights tab)
+
+For LED strips and bulbs that use the **Lotus Lantern**, **LotusLamp X** or **duoCo Strip** apps (Bluetooth names like `ELK-BLEDOM`, `ELK-BLE`, `LEDBLE`, `MELK`, `ELK-BULB`). This replaces the elkbledom / LED BLE integrations.
+
+1. Close the strip's phone app. A strip only talks to one device at a time.
+2. **Lights tab, Find strips**. Strips show up with their signal strength. Turn on *Show every Bluetooth device* if yours has an odd name.
+3. Type a name and tap **Add**. The strip appears in Home Assistant as a light (color, brightness, effects). You can also use the On, Off, color, brightness and effect controls on the page.
+4. If you used the elkbledom or LED BLE integration for the same strip, remove it, or you will have two lights for one strip.
+
+Things to know:
+
+- **Range**: the Home Assistant box needs to hear the strip. Put it within a few meters, or add an ESPHome Bluetooth proxy near the strip. The add-on uses the Bluetooth adapter of the machine running Home Assistant.
+- **No state back**: these strips cannot report what they are doing. If you change one with the phone app or the remote, Home Assistant will not know until you change it again.
+- **Connection**: the add-on connects when you send a command (the first one after a pause takes a couple of seconds) and lets go after 5 minutes, so the phone app works again in between.
+- **Dimming**: by default brightness is done by dimming the color, which works on every strip. If your strip has its own brightness and you prefer it, open the strip's *Settings* and switch *Dimming*.
+- **Effect speed** is under *Settings*. It is sent before an effect starts.
+- **"Bluetooth is not available"**: the add-on cannot see the host's Bluetooth. Restart the add-on after updating, and check Settings > System > Hardware for a Bluetooth adapter.
+- **"Cannot hear the strip"**: it is off, out of range, or connected to the phone app. Close the app, switch the strip off and on, and try again.
+
+The command bytes come from the open source elkbledom and elkbledom-fastlink integrations (MIT licensed).
 
 ## Entities
 

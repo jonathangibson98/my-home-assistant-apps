@@ -1,6 +1,6 @@
-"""Local Devices: finds your Tuya devices on the network, talks to them directly (no cloud needed to control them) and
+"""Local Hub: finds your Tuya devices on the network, talks to them directly (no cloud needed to control them) and
 publishes them to Home Assistant through MQTT discovery. The Tuya account is only used once, to get each device's
-local key."""
+local key. Bluetooth LED strips (ELK-BLEDOM family) are controlled from here too (ble_lights.py)."""
 import asyncio
 import ipaddress
 import json
@@ -20,6 +20,7 @@ import tinytuya
 from tinytuya import scanner as tt_scanner
 from aiohttp import web
 
+import ble_lights
 import ci_plugs
 import tuya_cloud as C
 import tuya_model as M
@@ -230,6 +231,7 @@ class Hub:
         self.publish(f"{BASE}/status", "online")
         self.republish_all()
         plugs.republish_all()
+        lights.republish_all()
         log("MQTT connected")
 
     def on_message(self, cl, ud, msg):
@@ -238,9 +240,14 @@ class Hub:
             if payload == "online":
                 self.republish_all()
                 plugs.republish_all()
+                lights.republish_all()
             return
         parts = msg.topic.split("/")
-        if len(parts) == 4 and parts[0] == BASE and parts[1].startswith("ci_") and parts[3] == "set":
+        if len(parts) == 4 and parts[0] == BASE and parts[1].startswith("ble_") and parts[2] == "light" and parts[3] == "set":
+            ok, why = lights.command_topic(parts[1], payload)
+            if not ok:
+                log("Light not changed:", why)
+        elif len(parts) == 4 and parts[0] == BASE and parts[1].startswith("ci_") and parts[3] == "set":
             ok, why = plugs.command_topic(parts[1], payload)
             if not ok:
                 log("Command not sent:", why)
@@ -720,6 +727,51 @@ async def post_ci_settings(r):
     return ci_reply("")
 
 
+# ---------- Bluetooth lights ----------
+lights = ble_lights.Lights(os.path.join(DATA_DIR, "ble_lights.json"), hub.publish, log, BASE)
+
+
+def ble_reply(error=""):
+    return web.json_response({"error": error} if error else dict(lights.view(), error=""))
+
+
+async def get_ble(r):
+    return web.json_response(lights.view())
+
+
+async def post_ble_scan(r):
+    lights.scan_start()
+    return ble_reply()
+
+
+async def post_ble_add(r):
+    b = await r.json()
+    return ble_reply(lights.add(b.get("address"), b.get("name")))
+
+
+async def post_ble_rename(r):
+    b = await r.json()
+    return ble_reply(lights.rename(b.get("id"), b.get("name")))
+
+
+async def post_ble_settings(r):
+    b = await r.json()
+    return ble_reply(lights.settings(b.get("id"), b.get("dim"), b.get("speed")))
+
+
+async def post_ble_delete(r):
+    b = await r.json()
+    lights.delete(b.get("id"))
+    return ble_reply()
+
+
+async def post_ble_control(r):
+    b = await r.json()
+    # talking to the strip can take a few seconds (connecting), so do it off the web server's thread
+    ok, why = await asyncio.get_running_loop().run_in_executor(None, lights.command, b.get("id"), b.get("set") or {})
+    return ble_reply("" if ok else why)
+
+
 async def get_ci(r):
     run = ci_running()
     return web.json_response({"running": run, "ip": lan_ip(), "port": CI_PORT, "minutes_left": max(0, int((ci["until"] - time.time()) / 60)) if run else 0,
@@ -1086,6 +1138,7 @@ async def start_bg(app):
     hub.start_mqtt()
     hub.start_all()
     plugs.start_all()
+    lights.start()
     threading.Thread(target=hub.housekeeping, daemon=True).start()
 
 
@@ -1101,6 +1154,13 @@ app.router.add_post("/api/ci/add", post_ci_add)
 app.router.add_post("/api/ci/connect", post_ci_connect)
 app.router.add_post("/api/ci/power", post_ci_power)
 app.router.add_post("/api/ci/settings", post_ci_settings)
+app.router.add_get("/api/ble", get_ble)
+app.router.add_post("/api/ble/scan", post_ble_scan)
+app.router.add_post("/api/ble/add", post_ble_add)
+app.router.add_post("/api/ble/rename", post_ble_rename)
+app.router.add_post("/api/ble/settings", post_ble_settings)
+app.router.add_post("/api/ble/delete", post_ble_delete)
+app.router.add_post("/api/ble/control", post_ble_control)
 app.router.add_post("/api/scan", post_scan)
 app.router.add_post("/api/device", post_device)
 app.router.add_get("/api/device", get_device)
