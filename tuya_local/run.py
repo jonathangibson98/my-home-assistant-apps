@@ -24,6 +24,8 @@ from aiohttp import web
 
 import ble_lights
 import ci_plugs
+import day_facts
+import ha_ai
 import tuya_cloud as C
 import tuya_model as M
 
@@ -234,6 +236,7 @@ class Hub:
         self.republish_all()
         plugs.republish_all()
         lights.republish_all()
+        facts.publish_all()
         log("MQTT connected")
 
     def on_message(self, cl, ud, msg):
@@ -243,6 +246,7 @@ class Hub:
                 self.republish_all()
                 plugs.republish_all()
                 lights.republish_all()
+                facts.publish_all()
             return
         parts = msg.topic.split("/")
         if len(parts) == 4 and parts[0] == BASE and parts[1].startswith("ble_") and parts[2] == "light" and parts[3] == "set":
@@ -854,6 +858,23 @@ async def feature_session(app):
 
 
 # ---------- Bluetooth lights ----------
+def facts_ask(prompt, task="Daily Facts"):
+    try:
+        with open(os.path.join(DATA_DIR, "options.json")) as f:
+            entity = str(json.load(f).get("ai_task_entity") or "")
+    except (OSError, ValueError):
+        entity = ""
+    return ha_ai.ask_json(prompt, entity, task)
+
+
+def facts_attrs(eid):
+    try:
+        return (ha_ai._call("GET", "/states/" + str(eid).strip()).get("attributes")) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+facts = day_facts.DayFacts(os.path.join(DATA_DIR, "day_facts.json"), hub.publish, log, facts_ask, facts_attrs)
 lights = ble_lights.Lights(os.path.join(DATA_DIR, "ble_lights.json"), hub.publish, log, BASE)
 
 
@@ -1266,6 +1287,7 @@ async def start_bg(app):
     plugs.start_all()
     lights.start()
     if FEATURE_START:
+        facts.start()
         for f in features.values():
             f.start()
     threading.Thread(target=hub.housekeeping, daemon=True).start()
@@ -1284,6 +1306,28 @@ app.router.add_post("/api/ci/add", post_ci_add)
 app.router.add_post("/api/ci/connect", post_ci_connect)
 app.router.add_post("/api/ci/power", post_ci_power)
 app.router.add_post("/api/ci/settings", post_ci_settings)
+async def get_facts(r):
+    return web.json_response(facts.view())
+
+
+async def post_facts_settings(r):
+    try:
+        facts.settings(await r.json())
+    except (ValueError, TypeError) as e:
+        return web.json_response({"ok": False, "error": "Couldn't save that (%s)." % e})
+    return web.json_response({"ok": True, "state": facts.view()})
+
+
+async def post_facts_run(r):
+    if facts.running:
+        return web.json_response({"ok": False, "error": "Already making them. Give it a minute.", "state": facts.view()})
+    await asyncio.get_running_loop().run_in_executor(None, facts.make)
+    return web.json_response({"ok": True, "state": facts.view()})
+
+
+app.router.add_get("/api/facts", get_facts)
+app.router.add_post("/api/facts/settings", post_facts_settings)
+app.router.add_post("/api/facts/run", post_facts_run)
 app.router.add_get("/api/features", get_features)
 app.router.add_route("*", "/f/{key}/{tail:.*}", feature_proxy)
 app.router.add_get("/f/{key}", feature_redirect)

@@ -12,6 +12,7 @@ Your local devices and home features in one place. Finds your Tuya (Smart Life) 
 - **Import from LocalTuya**: brings in the devices, IP addresses, keys and entities saved in LocalTuya.
 - **Local control**: protocol 3.1 to 3.5 with automatic detection and automatic reconnects.
 
-- **Home Features** (second section): **Party Lights** (music-synced lights, modes and party games) **Sleep Tracker** (who is asleep, with history) and **Calendar Plus** (calendar links and birthday extras) run inside Local Hub, so there is one add-on instead of three.
+- **Home Features** (second section): **Party Lights** (music-synced lights, modes and party games), **Sleep Tracker** (who is asleep, with history) and **Calendar Plus** (calendar links and birthday extras) run inside Local Hub, so there is one add-on instead of four.
+- **Daily Facts** (third section): today's notable birthdays and deaths made with your AI Task, with a 🕯️ tag for someone who died today.
 
 Open **Local Hub** from the sidebar. See the Documentation tab for setup steps and what to do when a device will not connect.
