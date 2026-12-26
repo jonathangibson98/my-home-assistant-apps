@@ -823,7 +823,30 @@ features = {k: Feature(k, v) for k, v in FEATURES.items()}
 # ---------- Party page for a dashboard ----------
 # An optional second port that shows only the Party page: no settings, no other tabs. A dashboard's Webpage card can open it
 # (a card can't use the Home Assistant sign-in that the normal page needs). It only passes on the few commands that page uses.
+DISPLAY_KEY = "8780/tcp"
+
+
+def supervisor_network():
+    """The port numbers set in this add-on's Network section (Supervisor keeps them)."""
+    if not TOKEN:
+        return {}
+    try:
+        req = urllib.request.Request("http://supervisor/addons/self/info", headers={"Authorization": "Bearer " + TOKEN})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return (json.load(resp).get("data") or {}).get("network") or {}
+    except Exception as e:  # noqa: BLE001
+        log("Could not read the Network section:", e)
+        return {}
+
+
 def display_port():
+    """The Network section's number for the Party page (empty = off). An older 'Party dashboard port' option still works if the Network box is empty."""
+    try:
+        n = int(supervisor_network().get(DISPLAY_KEY) or 0)
+        if n:
+            return n
+    except (TypeError, ValueError):
+        pass
     try:
         with open(os.path.join(DATA_DIR, "options.json")) as f:
             return int(json.load(f).get("party_display_port") or 0)
