@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.3
+
+- **Send to AI Builder finds the add-on again.** It said it couldn't find AI Builder because Home Assistant doesn't let Local Hub list other add-ons. It now looks AI Builder up in Home Assistant's own side-panel list. If it still can't, the card is saved and waits in AI Builder > Build > Cards.
+
 ## 2.5.2
 
 - **Copy and Send to AI Builder buttons** under the dashboard card in Party Lights > Setup. Copy puts the card text on your clipboard. Send to AI Builder opens its Build > Cards tab with the card already in the editor (needs AI Builder 3.40.0 or newer).
