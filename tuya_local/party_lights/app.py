@@ -1831,10 +1831,34 @@ async def on_startup(app):
     log.info("Party Lights ready")
 
 
+async def host_info(request):
+    """This box's home-network address and where the AI Builder add-on lives, so the Setup page can write a dashboard card that works."""
+    base, out = os.environ.get("SUPERVISOR_URL", "http://supervisor"), {"ip": "", "ai_builder": ""}
+    t = aiohttp.ClientTimeout(total=8)
+    try:
+        async with ha.http.get(base + "/network/info", timeout=t) as r:
+            for i in ((await r.json()).get("data") or {}).get("interfaces") or []:
+                ips = (i.get("ipv4") or {}).get("address") or []
+                if i.get("primary") and ips:
+                    out["ip"] = ips[0].split("/")[0]
+                    break
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        async with ha.http.get(base + "/addons", timeout=t) as r:
+            for x in ((await r.json()).get("data") or {}).get("addons") or []:
+                if "ai builder" in (x.get("name") or "").lower():
+                    out["ai_builder"] = x.get("slug") or ""
+                    break
+    except Exception:  # noqa: BLE001
+        pass
+    return web.json_response(out)
+
+
 def main():
     app = web.Application(middlewares=[ingress_only])
     app.on_startup.append(on_startup)
-    app.add_routes([web.get("/", index), web.get("/api/state", state), web.get("/api/entities", entities),
+    app.add_routes([web.get("/", index), web.get("/api/state", state), web.get("/api/entities", entities), web.get("/api/host", host_info),
                     web.post("/api/settings", settings_post), web.post("/api/action", action)])
     web.run_app(app, host=os.environ.get("PL_HOST", "0.0.0.0"), port=int(os.environ.get("PL_PORT", "8099")), access_log=None, print=None)
 
