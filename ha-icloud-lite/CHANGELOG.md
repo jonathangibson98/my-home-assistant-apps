@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.0 - 2026-12-26
+
+- **Stops asking for a new 2FA code every day.** When Apple ends the session, iCloud Lite now signs back in to Find My with just the password, the way icloud.com/find does. A code is only needed if Apple refuses that.
+- No more surprise codes: one is sent only when you add an account or tap a button.
+- If an account does get stuck waiting for a code, Home Assistant shows a notification and it's logged. iCloud Lite also rechecks every 6 hours in case Apple stopped asking.
+- Codes can be typed with a space ("123 456"), and a correct code no longer shows as "Wrong or expired" when Apple is slow to remember the sign-in.
+- Accounts no longer stay stuck on an error until you tap Retry. Internet hiccups retry after 2 minutes instead of 30.
+- At most 4 automatic sign-ins an hour per account, so Apple doesn't block your connection.
+- Error messages in the log no longer include the account's email.
+
 ## 2.9.2 - 2026-12-14
 
 - Fixed 2FA codes never arriving (Apple 403). **Send a new code** now signs in from scratch, and falls back to a text message if Apple refuses the push.
