@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -17,7 +18,12 @@ from pyicloud import PyiCloudService
 from pyicloud.exceptions import (
     PyiCloud2FARequiredException,
     PyiCloud2SARequiredException,
+    PyiCloudAccountLockedException,
+    PyiCloudAuthRequiredException,
+    PyiCloudConnectionException,
     PyiCloudFailedLoginException,
+    PyiCloudServiceNotActivatedException,
+    PyiCloudServiceUnavailable,
 )
 
 DATA = Path(os.getenv("DATA_DIR", "/data"))
@@ -27,7 +33,15 @@ PREFIX = "icloud_lite"
 STATUS_TOPIC = f"{PREFIX}/status"
 INGRESS_IPS = {"172.30.32.2", "127.0.0.1", "::1"}
 LOGIN_RETRY_SECONDS = 1800  # never hammer Apple after a failed login
-AUTH_ERRORS = (PyiCloudFailedLoginException, PyiCloud2FARequiredException, PyiCloud2SARequiredException)
+OFFLINE_RETRY_SECONDS = 120  # no answer from Apple at all (internet hiccup), safe to retry soon
+CODE_RECHECK_SECONDS = 6 * 3600  # while waiting for a code, quietly see if Apple stopped asking
+MAX_SIGNINS_PER_HOUR = 4  # automatic password sign-ins per account; more than this gets us blocked
+AUTH_ERRORS = (
+    PyiCloudFailedLoginException, PyiCloud2FARequiredException, PyiCloud2SARequiredException,
+    PyiCloudAuthRequiredException,
+)
+# what the login library raises when a sign-in worked but Apple won't open Find My with it
+FINDMY_CLOSED = (PyiCloudServiceNotActivatedException, PyiCloudServiceUnavailable)
 
 log = logging.getLogger(PREFIX)
 
@@ -81,6 +95,40 @@ def distance_m(lat1, lon1, lat2, lon2):
 
 
 # ──────────────────────── Accounts ────────────────────────
+class SignInLimit(Exception):
+    """Too many automatic sign-ins lately; wait instead of getting blocked by Apple."""
+
+
+def is_auth_error(err):
+    """True when Apple rejected our session (as opposed to being down or unreachable)."""
+    if isinstance(err, PyiCloudConnectionException):
+        return False
+    return isinstance(err, AUTH_ERRORS) or getattr(err, "code", None) in (401, 409, 421, 450)
+
+
+class AppleSession(PyiCloudService):
+    """pyicloud session that renews itself without bothering the account owner.
+
+    Apple ends iCloud web sessions often (sometimes daily) and a full iCloud session then wants a
+    new 2FA code. Find My is the exception: like icloud.com/find, it opens with just the password.
+    pause_2fa asks for that kind of session, and pyicloud reuses the setting when it renews one.
+    """
+
+    def __init__(self, acct, **kwargs):
+        self.acct = acct
+        self.codes_allowed = False  # only send codes when somebody is there to type them
+        super().__init__(acct.username, acct.password, pause_2fa=True, **kwargs)
+
+    def request_2fa_code(self):
+        if not self.codes_allowed:
+            return False
+        return super().request_2fa_code()
+
+    def _srp_authentication(self, *args, **kwargs):
+        self.acct.count_signin()
+        return super()._srp_authentication(*args, **kwargs)
+
+
 class Account:
     def __init__(self, cfg):
         self.id = cfg["id"]
@@ -91,6 +139,9 @@ class Account:
         self.near_distance = int(cfg.get("near_distance", 1500))  # meters outside a zone edge
         self.poll_note = ""
         self.last_relogin = 0.0
+        self.signins = []  # times of recent password sign-ins
+        self.notified = False  # Home Assistant notification is showing
+        self.want_code = False  # somebody is at the web UI, so a 2FA code may be sent
         self.throttle_count = 0  # consecutive Apple 503/429 refusals
         self.selected = list(cfg.get("devices", []))
         self.names = dict(cfg.get("names", {}))  # device_id -> custom name for HA
@@ -127,31 +178,65 @@ class Account:
         }
 
     # ---- blocking pyicloud calls (always run in a thread) ----
+    def count_signin(self):
+        """Called before every password sign-in, including the ones pyicloud does on its own."""
+        now = time.time()
+        self.signins = [t for t in self.signins if now - t < 3600]
+        if len(self.signins) >= MAX_SIGNINS_PER_HOUR:
+            raise SignInLimit(
+                "Apple keeps ending the session. Pausing sign-ins for a while so Apple doesn't block them."
+            )
+        self.signins.append(now)
+
+    def clean(self, err):
+        """Error text without the account's email."""
+        text = str(err) or type(err).__name__
+        return re.sub(re.escape(self.username.strip()), self.tag, text, flags=re.I)[:200]
+
+    def reconnect(self):
+        """Somebody pressed a button: sign in now, and send a 2FA code if Apple insists on one."""
+        self.status, self.api, self.next_login = "login", None, 0
+        self.signins, self.want_code = [], True
+
     def login(self):
         COOKIES.mkdir(parents=True, exist_ok=True)
         self.next_login = time.time() + LOGIN_RETRY_SECONDS
+        want_code, self.want_code = self.want_code, False
+        self.api = None
         log.info("%s: logging in", self.tag)
         try:
-            self.api = PyiCloudService(
-                self.username, self.password, cookie_directory=str(COOKIES), with_family=True,
+            self.api = AppleSession(
+                self, cookie_directory=str(COOKIES), with_family=True,
                 # iCloud Lite refreshes on its own schedule; stop pyicloud polling Apple in the background too
                 refresh_interval=None,
             )
-            if self.api.requires_2fa:
-                self.status = "needs_2fa"
-                self.message = "Apple needs a verification code."
-                log.info("%s: Apple wants a 2FA code, asking Apple to send one", self.tag)
-                self.send_code()
+            try:
+                self.fetch(locate=False)
+            except Exception as err:  # noqa: BLE001
+                # Only a refusal from Find My itself means a code is really needed
+                if not self.api.requires_2fa or not (is_auth_error(err) or isinstance(err, FINDMY_CLOSED)):
+                    raise
+                self.need_code(want_code)
                 return
             self.status = "ok"
-            self.message = ""
             self.throttle_count = 0
-            self.fetch(locate=False)
-            log.info("%s: logged in, %d device(s) on the account", self.tag, len(self.devices))
+            log.info(
+                "%s: logged in%s, %d device(s) on the account", self.tag,
+                "" if self.api.is_trusted_session else " to Find My with the password only (no code needed)",
+                len(self.devices),
+            )
         except Exception as err:  # noqa: BLE001
             self.status = "error"
-            text = str(err)
-            if any(k in text for k in ("503", "429", "Service Temporarily Unavailable", "Too Many")):
+            text = self.clean(err)
+            if isinstance(err, PyiCloudConnectionException):
+                self.next_login = time.time() + OFFLINE_RETRY_SECONDS
+                self.message = "Couldn't reach Apple. Trying again in 2 minutes."
+            elif isinstance(err, SignInLimit):
+                self.message = f"{text} Trying again automatically in 30 minutes."
+            elif isinstance(err, PyiCloudAccountLockedException):
+                self.next_login = time.time() + 24 * 3600  # retrying a locked account only makes it worse
+                self.message = "Apple locked this account for security. Unlock it at iforgot.apple.com, then tap Retry login."
+            elif any(k in text for k in ("503", "429", "Service Temporarily Unavailable", "Too Many")):
                 # Apple is throttling logins from this connection. Back off (1h, 2h, 4h, then 6h)
                 # because retrying sooner just extends the block.
                 self.throttle_count += 1
@@ -163,11 +248,23 @@ class Account:
                 )
             else:
                 self.throttle_count = 0
-                self.message = f"Login failed: {text[:200]}"
+                self.message = f"Login failed: {text}"
             log.warning("%s: %s", self.tag, self.message)
+
+    def need_code(self, send):
+        """Apple won't open Find My without a 2FA code."""
+        self.status = "needs_2fa"
+        self.next_login = time.time() + CODE_RECHECK_SECONDS
+        if send:
+            log.info("%s: Apple wants a 2FA code, asking Apple to send one", self.tag)
+            self.send_code()
+        else:
+            self.message = "Apple wants a verification code. Tap Send a new code when you have the phone handy."
+            log.warning("%s: location updates stopped, Apple wants a 2FA code (open iCloud Lite)", self.tag)
 
     def send_code(self):
         """Ask Apple to push a code to trusted devices; text it if the push is refused."""
+        self.api.codes_allowed = True
         try:
             if self.api.request_2fa_code():
                 if self.api.two_factor_delivery_method == "sms":
@@ -176,7 +273,7 @@ class Account:
                     self.message = "Code sent to your Apple devices. No pop-up? Tap Text me a code."
                 return
         except Exception as err:  # noqa: BLE001
-            log.warning("%s: couldn't push a 2FA code (%s), trying a text message", self.tag, err)
+            log.warning("%s: couldn't push a 2FA code (%s), trying a text message", self.tag, self.clean(err))
         self.text_code()
 
     def text_code(self):
@@ -185,14 +282,14 @@ class Account:
             # pyicloud only texts on its own for some accounts, so call its SMS request directly
             self.api._request_sms_2fa_code()
         except Exception as err:  # noqa: BLE001
-            self.message = f"Apple wouldn't send a code: {str(err)[:200] or type(err).__name__}"
-            log.warning("%s: couldn't text a 2FA code: %s", self.tag, err)
+            self.message = f"Apple wouldn't send a code: {self.clean(err)}"
+            log.warning("%s: couldn't text a 2FA code: %s", self.tag, self.clean(err))
             return
         self.message = "Apple texted a code to your trusted phone number."
         log.info("%s: 2FA code requested by text message", self.tag)
 
     def new_code(self, sms=False):
-        """Sign in from scratch and request a fresh code.
+        """Sign in from scratch and request a fresh code (skipped if Apple lets us in without one).
 
         pyicloud ignores repeat requests while one is pending, and Apple answers 403
         to a stale saved session, so both are thrown away first.
@@ -208,38 +305,46 @@ class Account:
                     Path(path).unlink(missing_ok=True)
             except Exception as err:  # noqa: BLE001
                 log.warning("%s: couldn't clear the saved Apple session: %s", self.tag, err)
-        self.api = None
+        self.reconnect()
         self.login()  # asks for a pushed code when Apple wants 2FA
         if sms and self.status == "needs_2fa":
             self.text_code()
 
     def verify(self, code):
+        code = re.sub(r"\D", "", code)  # people type "123 456"
+        if len(code) != 6:
+            self.message = "The code is 6 digits. Type the newest one."
+            return
         try:
-            ok = self.api.validate_2fa_code(code.strip())
-            if ok and not self.api.is_trusted_session:
+            ok = self.api.validate_2fa_code(code)
+            # False can also mean "code was right, but Apple didn't remember this sign-in". pyicloud
+            # clears _requires_mfa once the code itself is accepted, so tell the two apart.
+            accepted = ok or not getattr(self.api, "_requires_mfa", True)
+            if accepted and not self.api.is_trusted_session:
+                log.info("%s: code accepted, asking Apple again to remember this sign-in", self.tag)
                 self.api.trust_session()
         except Exception as err:  # noqa: BLE001
-            self.message = f"Code check failed: {err}. Tap Send a new code or Text me a code."
-            log.warning("%s: 2FA code check failed: %s", self.tag, err)
+            self.message = f"Code check failed: {self.clean(err)}. Tap Send a new code or Text me a code."
+            log.warning("%s: 2FA code check failed: %s", self.tag, self.clean(err))
             return
-        if ok:
-            log.info("%s: 2FA code accepted", self.tag)
-            self.status = "ok"
-            self.message = ""
-            try:
-                self.fetch(locate=False)
-            except Exception as err:  # noqa: BLE001
-                self.message = f"Logged in, but device list failed: {err}"
-        else:
+        if not accepted:
             log.warning("%s: 2FA code rejected by Apple", self.tag)
-            self.message = "Wrong or expired code."
+            self.message = "Wrong or expired code. Tap Send a new code and use the newest one."
+            return
+        log.info("%s: 2FA code accepted", self.tag)
+        self.api.codes_allowed = False  # later background sign-ins must not send codes
+        try:
+            self.fetch(locate=False)
+        except Exception as err:  # noqa: BLE001
+            if is_auth_error(err) or isinstance(err, FINDMY_CLOSED):
+                self.message = "Apple took the code but still won't open Find My. Tap Send a new code to try again."
+                log.warning("%s: %s (%s)", self.tag, self.message, self.clean(err))
+                return
+            self.message = f"Logged in, but device list failed: {self.clean(err)}"
+        self.status = "ok"
+        self.next_poll = 0.0
 
     def fetch(self, locate=True):
-        if self.api.requires_2fa:
-            self.status = "needs_2fa"
-            self.message = "Apple session expired. New code needed."
-            self.send_code()
-            return
         manager = self.api.devices
         manager.refresh(locate=locate)
         devices, info = {}, {}
@@ -292,17 +397,17 @@ class Account:
         try:
             self.fetch(locate=True)
         except Exception as err:  # noqa: BLE001
-            self.message = f"Update failed: {err}"
+            self.message = f"Update failed: {self.clean(err)}"
             log.warning("%s: %s", self.tag, self.message)
-            if isinstance(err, AUTH_ERRORS) or "password" in str(err).lower():
-                # Apple dropped our session. Log in again (asks for a 2FA code if needed),
-                # but only once per 30 min so we never hammer Apple.
-                if time.time() - self.last_relogin > LOGIN_RETRY_SECONDS:
-                    self.last_relogin = time.time()
-                    self.status, self.api, self.next_login = "login", None, 0
-                else:
-                    self.status = "error"
-                    self.message += " Apple keeps rejecting this login. Tap Retry login."
+            if isinstance(err, SignInLimit):
+                self.next_poll = time.time() + LOGIN_RETRY_SECONDS
+            elif is_auth_error(err):
+                # Apple dropped our session and pyicloud couldn't renew it. Start a fresh login, at
+                # most once per 30 min so we never hammer Apple. login() decides if a code is needed.
+                now = time.time()
+                self.next_login = max(now, self.last_relogin + LOGIN_RETRY_SECONDS)
+                self.last_relogin = self.next_login
+                self.status, self.api = ("login" if self.next_login <= now else "error"), None
             return
         if self.fast_interval and zones:
             note = self.near_zone(zones)
@@ -442,17 +547,41 @@ class App:
         async with acct.alock:
             await asyncio.to_thread(fn, *args)
 
+    async def notify_code(self, acct):
+        """Home Assistant notification while an account is stuck waiting for a 2FA code."""
+        need = acct.status == "needs_2fa"
+        token = os.getenv("SUPERVISOR_TOKEN")
+        if not token or need == acct.notified:
+            return
+        if not need and acct.status != "ok":
+            return  # still signing in, keep the notification for now
+        data = {"notification_id": f"{PREFIX}_{acct.id}"}
+        if need:
+            data["title"] = "iCloud Lite needs a code"
+            data["message"] = f"Location updates for {acct.tag} stopped. Open iCloud Lite and tap Send a new code."
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    f"http://supervisor/core/api/services/persistent_notification/{'create' if need else 'dismiss'}",
+                    headers={"Authorization": f"Bearer {token}"}, json=data,
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    if resp.status == 200:
+                        acct.notified = need
+        except Exception as err:  # noqa: BLE001
+            log.debug("%s: couldn't update the notification: %s", acct.tag, err)
+
     async def worker(self):
         while True:
             now = time.time()
             for acct in list(self.accounts.values()):
                 try:
-                    if acct.status in ("login", "error") and now >= acct.next_login:
-                        if acct.status == "login" or acct.api is None:
-                            await self.run_blocking(acct, acct.login)
+                    if acct.status in ("login", "error", "needs_2fa") and now >= acct.next_login:
+                        await self.run_blocking(acct, acct.login)
                     elif acct.status == "ok" and now >= acct.next_poll:
                         await self.run_blocking(acct, acct.poll, self.zones)
                     self.sync_account(acct)
+                    await self.notify_code(acct)
                 except Exception:  # noqa: BLE001
                     log.exception("worker error for %s", acct.tag)
             await asyncio.sleep(5)
@@ -1470,6 +1599,7 @@ def build_web(app_state):
                     "label": (data.get("label") or "").strip()[:30],
                 }
             )
+            acct.want_code = True
             app_state.accounts[acct.id] = acct
             app_state.save()
             log.info("Account added: %s", acct.tag)
@@ -1549,7 +1679,7 @@ def build_web(app_state):
         _, acct = await get_acct(request)
         if acct:
             log.info("%s: manual reconnect requested", acct.tag)
-            acct.status, acct.api, acct.next_login = "login", None, 0
+            acct.reconnect()
         return go(acct.id if acct else None)
 
     @routes.post("/password")
@@ -1558,7 +1688,7 @@ def build_web(app_state):
         if acct and data.get("password"):
             acct.password = data["password"]
             log.info("%s: password updated, reconnecting", acct.tag)
-            acct.status, acct.api, acct.next_login = "login", None, 0
+            acct.reconnect()
             app_state.save()
         return go(acct.id if acct else None)
 

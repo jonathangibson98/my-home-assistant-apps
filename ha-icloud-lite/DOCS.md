@@ -8,7 +8,7 @@ Tracks the Apple devices you pick, from as many iCloud accounts as you want, and
 ## Use
 1. Start the add-on and open **iCloud Lite** in the sidebar.
 2. Add an Apple ID + password.
-3. Type the 6-digit code Apple sends to your trusted device. Nothing popped up? Tap **Text me a code**.
+3. Usually that's it: Find My opens with just the password. If Apple insists on a code, type the 6 digits it sends to your trusted device. Nothing popped up? Tap **Text me a code**.
 4. Tick the devices to track and set the update interval, then **Save**.
 5. Repeat for any other Apple ID.
 
@@ -30,7 +30,7 @@ Each device shows up as a `device_tracker` plus a battery sensor. Home Assistant
 - Each update asks Apple to actively locate your devices. The fresh fix lands on the next update.
 - Passwords are stored in this add-on's private `/data` folder.
 - A failed login is retried only every 30 minutes, so Apple doesn't lock the account. Use **Retry login** in the UI to force it.
-- Apple asks for a new 2FA code every so often. The account card will show it.
+- When Apple ends a session, iCloud Lite signs back in with the password on its own. If Apple refuses that and wants a 2FA code, you get a Home Assistant notification; open the account and tap **Send a new code**.
 
 ## Ask AI
 
