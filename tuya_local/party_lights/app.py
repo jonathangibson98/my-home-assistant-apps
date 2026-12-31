@@ -127,6 +127,17 @@ TRUTHS = ["What's the most embarrassing song on your playlist?", "Who here would
 BASE_EFFECTS, BASE_ICONS = dict(EFFECTS), dict(EFFECT_ICONS)   # the built-in modes; music sync profiles are added to EFFECTS on top of these
 
 
+ICON_RE = re.compile(r"^[a-z0-9_]{2,20}:[a-z0-9_\-]{1,60}$", re.I)
+
+
+def clean_icon(icon):
+    """An emoji (a few characters) or a Home Assistant icon name like mdi:disco-ball."""
+    icon = " ".join(str(icon or "").split())
+    if ICON_RE.match(icon):
+        return icon.lower()
+    return icon[:8] or "🎵"
+
+
 def is_music(key):
     """'music' is the first music sync profile; 'music:<id>' are the ones you added."""
     return key == "music" or str(key).startswith("music:")
@@ -693,7 +704,10 @@ class Party:
                 continue
             self.tpl_at[key] = time.time()
             out = await ha.render(t)
+            was = self.tpl_ok.get(key)
             self.tpl_ok[key] = None if out is None else out.strip().lower() == "true"
+            if self.tpl_ok[key] and not was and was is not None:   # the template just turned true: use the picture showing right now
+                asyncio.ensure_future(self.music_now())
 
     def music_status(self, key="music"):
         """Plain-words answer to 'why aren't my lights following the music?'."""
@@ -732,6 +746,8 @@ class Party:
         if not follow and eid.startswith("media_player.") and (new or {}).get("state") == "playing":
             follow = {eid}
         if eid in follow or eid == self.s["art"]["media_player"]:
+            if (new or {}).get("state") == "playing" and (old or {}).get("state") != "playing":
+                self.last_art_url.pop(eid, None)   # a song starting with the same picture still recolors the lights
             a = (new or {}).get("attributes") or {}
             url = a.get("entity_picture_local") or a.get("entity_picture")
             if url and url != self.last_art_url.get(eid):
@@ -890,7 +906,7 @@ class Party:
         if copy_from:
             cfg = copy.deepcopy(self.mc(copy_from))
             cfg.update(always=False, condition_entity="", condition_state="", condition_template="")   # two profiles shouldn't both run on their own
-        profiles[pid] = {"name": name, "icon": " ".join(str(icon or "").split())[:8] or "🎵", "music": deep_merge(DEFAULTS["music"], cfg or {})}
+        profiles[pid] = {"name": name, "icon": clean_icon(icon), "music": deep_merge(DEFAULTS["music"], cfg or {})}
         await self.profiles_changed()
         return "music:" + pid
 
@@ -900,7 +916,7 @@ class Party:
         if key == "music" or not p:
             raise ValueError("That mode can't be renamed")
         p["name"] = self.clean_name(name, skip=key)
-        p["icon"] = " ".join(str(icon or "").split())[:8] or "🎵"
+        p["icon"] = clean_icon(icon)
         await self.profiles_changed()
 
     async def profile_delete(self, key):
@@ -1682,6 +1698,8 @@ class Party:
                 keep = set(m["lights"]) | set(m["media_players"])
                 m["devices"] = {k: v for k, v in (m.get("devices") or {}).items() if k in keep}
             await self.refresh_template(True)
+            if any(self.music_allowed(k) for k in self.music_keys()):
+                asyncio.ensure_future(self.music_now())   # changed a setting: show it on the current picture now
         save_settings(self.s)
         if "art" in patch:
             self.publish_art_config()

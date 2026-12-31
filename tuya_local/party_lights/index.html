@@ -45,6 +45,7 @@ header .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12p
 .power.on span{display:inline-block;animation:spin 6s linear infinite reverse}
 @keyframes spin{to{transform:rotate(360deg)}}
 .now{display:flex;gap:14px;align-items:center;margin-top:14px;position:relative;overflow:hidden}
+.mi{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;background:currentColor;-webkit-mask:var(--u) center/contain no-repeat;mask:var(--u) center/contain no-repeat}
 .now .art{width:76px;height:76px;border-radius:16px;flex:none;object-fit:cover;background:var(--card2);display:grid;place-items:center;font-size:34px}
 .mode{font-size:21px;font-weight:800;line-height:1.15}
 .sw{display:flex;gap:4px;margin-top:8px}.sw i{flex:1;max-width:30px;height:8px;border-radius:4px}
@@ -1081,10 +1082,10 @@ function drawProfiles() {
   const keys = Object.keys(S.effects).filter(k => k === "music" || k.startsWith("music:"));
   if (!keys.includes(curKey)) { curKey = "music"; formsBuilt = false; devSig = ""; }
   const sig = JSON.stringify([keys.map(k => [k, S.effects[k], S.effect_icons[k]]), curKey, S.on && S.settings.show.effect]);
-  $("#m-title").textContent = (S.effect_icons[curKey] || "🎵") + " " + (S.effects[curKey] || "Music sync");
+  $("#m-title").innerHTML = icH(S.effect_icons[curKey], "🎵") + " " + esc(S.effects[curKey] || "Music sync");
   if (sig === profSig) return;
   profSig = sig;
-  $("#m-prof").innerHTML = keys.map(k => '<button class="small ' + (k === curKey ? "pri" : "ghost") + '" data-k="' + esc(k) + '">' + esc((S.effect_icons[k] || "🎵") + " " + S.effects[k]) + (S.on && S.settings.show.effect === k ? " ●" : "") + "</button>").join("") +
+  $("#m-prof").innerHTML = keys.map(k => '<button class="small ' + (k === curKey ? "pri" : "ghost") + '" data-k="' + esc(k) + '">' + icH(S.effect_icons[k], "🎵") + " " + esc(S.effects[k]) + (S.on && S.settings.show.effect === k ? " ●" : "") + "</button>").join("") +
     '<button class="small ghost" data-new="1">+ New mode</button>';
   $("#m-profinfo").textContent = "Each mode has its own lights, players and settings below. Pick “" + (S.effects[curKey] || "Music sync") + "” in the light mode list to run it.";
   $("#m-profbtns").hidden = curKey === "music";
@@ -1094,10 +1095,27 @@ $("#m-prof").onclick = e => {
   if (b.dataset.new) return newModeSheet();
   buzz(); curKey = b.dataset.k; formsBuilt = false; devSig = ""; profSig = ""; draw();
 };
+const isMdi = x => /^[a-z0-9_]{2,20}:[a-z0-9_-]{1,60}$/i.test(x || "");
+const icH = (x, fb) => { x = x || fb || ""; return isMdi(x) ? '<span class="mi" style="--u:url(https://api.iconify.design/' + esc(x.split(":")[0]) + "/" + esc(x.split(":")[1]) + '.svg)"></span>' : esc(x); };
+const icT = x => isMdi(x) ? "" : (x || "");   // toasts are plain text, so a Home Assistant icon is left out
 function modeFields(name, icon) {
   return '<label class="l">Name</label><input id="nm-name" maxlength="40" autocapitalize="words" value="' + esc(name) + '" placeholder="Movie night">' +
-    '<label class="l">Icon (an emoji)</label><input id="nm-icon" maxlength="4" value="' + esc(icon) + '">';
+    '<label class="l">Icon: an emoji, or any Home Assistant icon like <code>mdi:disco-ball</code></label><input id="nm-icon" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false" value="' + esc(icon) + '">' +
+    '<input id="nm-find" placeholder="Search icons (disco, movie, lamp…)" autocapitalize="off" style="margin-top:8px"><div id="nm-res" class="small dim" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div>';
 }
+document.addEventListener("input", async e => {
+  if (e.target.id !== "nm-find") return;
+  const q = e.target.value.trim(), box = $("#nm-res"); if (!box) return;
+  if (q.length < 2) { box.innerHTML = ""; return; }
+  clearTimeout(e.target._t);
+  e.target._t = setTimeout(async () => {
+    try {
+      const r = await (await fetch("https://api.iconify.design/search?prefix=mdi&limit=40&query=" + encodeURIComponent(q))).json();
+      box.innerHTML = (r.icons || []).map(i => '<button type="button" class="ghost pk" data-i="' + esc(i) + '" title="' + esc(i) + '" style="width:44px;height:44px;font-size:22px">' + icH(i) + "</button>").join("") || "No icons found";
+    } catch (err) { box.textContent = "Couldn't search icons (needs internet). You can still type a name."; }
+  }, 300);
+});
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest(".pk"); if (b && $("#nm-icon")) $("#nm-icon").value = b.dataset.i; });
 function newModeSheet() {
   const cur = S.effects[curKey] || "Music sync";
   openSheet('<div class="title">New music mode</div><div class="small dim" style="margin-top:4px">Name it anything, like Movie or Dinner. It joins the light mode list on the Party tab, the dashboard dropdown and MQTT.</div>' +
@@ -1199,8 +1217,8 @@ function devSheet(kind, id) {
 }
 
 function buildModes() {
-  $("#modes").innerHTML = Object.entries(S.effects).map(([k, v]) => '<button class="m' + (k === "off" ? " off" : "") + '" data-e="' + k + '"><span class="ic">' + (S.effect_icons[k] || "💡") + "</span>" + esc(v) + "</button>").join("");
-  $$("#modes button").forEach(b => b.onclick = () => { buzz(); act("effect", {effect: b.dataset.e}).then(() => toast((S.effect_icons[b.dataset.e] || "") + " " + S.effects[b.dataset.e])); });
+  $("#modes").innerHTML = Object.entries(S.effects).map(([k, v]) => '<button class="m' + (k === "off" ? " off" : "") + '" data-e="' + k + '"><span class="ic">' + icH(S.effect_icons[k], "💡") + "</span>" + esc(v) + "</button>").join("");
+  $$("#modes button").forEach(b => b.onclick = () => { buzz(); act("effect", {effect: b.dataset.e}).then(() => toast(icT(S.effect_icons[b.dataset.e]) + " " + S.effects[b.dataset.e])); });
 }
 function buildStatic() {
   const games = Object.entries(S.games);
@@ -1223,7 +1241,7 @@ function drawTop() {
   $("#power").classList.toggle("on", S.on);
   $("#hsub").textContent = !S.ha_ok ? "Can't reach Home Assistant" : S.sports ? "Sports mode · lights follow your team" : S.on ? "Party's on · " + S.effects[eff] : "Party's off · tap ⏻ to start";
   $("#np").textContent = a.title ? "♪ " + a.title : (S.sports ? "Sports mode" : S.on ? "Party's on" : "Party's off");
-  $("#modename").textContent = (S.effect_icons[eff] || "") + " " + (S.effects[eff] || eff) + (eff === "shuffle" && S.extras.shuffle ? " · " + S.extras.shuffle : "");
+  $("#modename").innerHTML = icH(S.effect_icons[eff]) + " " + esc(S.effects[eff] || eff) + (eff === "shuffle" && S.extras.shuffle ? " · " + esc(S.extras.shuffle) : "");
   $("#nowsw").innerHTML = sw(eff.startsWith("music") ? a.palette : S.palettes[s.theme]);
   const art = $("#art");
   if (a.url) { if (art.dataset.u !== a.url) { art.innerHTML = '<img class="art" alt="" src="' + esc(a.url) + '" onerror="this.parentNode.textContent=\'🎵\'">'; art.dataset.u = a.url; } }
