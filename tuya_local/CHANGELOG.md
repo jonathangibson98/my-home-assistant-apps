@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+
+- **Party Lights modes can use any Home Assistant icon.** On a music mode's New or Rename screen, type an emoji or an icon name like `mdi:disco-ball`, or search the icons and tap one. It shows in the mode list, the Music tab and the top of the Party tab. Needs internet on your phone to draw the icon picture.
+- **Music sync now colors the lights from the picture showing right now**, instead of waiting for the album art to change. It happens when a song starts with the same cover, when your "only sync when" template turns true, and right after you change a music setting.
+
 ## 2.5.3
 
 - **Send to AI Builder finds the add-on again.** It said it couldn't find AI Builder because Home Assistant doesn't let Local Hub list other add-ons. It now looks AI Builder up in Home Assistant's own side-panel list. If it still can't, the card is saved and waits in AI Builder > Build > Cards.
