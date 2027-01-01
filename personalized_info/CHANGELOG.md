@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0
+
+- **Removed the import from the old Work Hours and Release Tracker add-ons.** The move is done, so the *Import from the old add-on* button, its notes on the Work and Releases tabs and the first-start copy are gone. The Work and Releases tabs now just show the pages. Data and settings you already imported stay as they are.
+
 ## 2.8.0
 
 - **Works-today sensor.** On each person's page there is a new "Works-today sensor" card with a tick box. Tick it and Home Assistant gets `binary_sensor.<name>_works_today`: on when they work today, off when they don't (state "unknown" when nothing says either way). It is worked out from, in order: a day off, today's shift on their Work Hours sensor, then the Work days in their profile. The sensor also carries the shift, the reason and where the answer came from. Untick it and the entity is removed.
